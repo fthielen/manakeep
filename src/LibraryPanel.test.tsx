@@ -1,0 +1,38 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { IDBFactory } from 'fake-indexeddb'
+import LibraryPanel from './LibraryPanel'
+beforeEach(() => vi.stubGlobal('indexedDB', new IDBFactory()))
+it('reviews before importing, splits proxy copies, and persists the badge across reloads', async () => {
+  const { rerender, unmount } = render(<LibraryPanel active="Settings" />)
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Export backup' })).toBeEnabled())
+  fireEvent.change(screen.getByLabelText('Or paste export'), { target: { value: '2 Example Card (ABC) 12' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Review import' }))
+  expect(screen.getByRole('region', { name: 'Import review' })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Add 2 owned copies' }))
+  await screen.findByText('Import saved on this device.')
+  rerender(<LibraryPanel active="Collection" />)
+  fireEvent.click(screen.getByRole('button', { name: /2 × Example Card/ }))
+  const dialog = screen.getByRole('dialog')
+  fireEvent.change(within(dialog).getByLabelText('Copies to change'), { target: { value: '1' } })
+  fireEvent.click(within(dialog).getByRole('switch', { name: 'Proxy' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save card' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(screen.getByRole('button', { name: /1 × Example Card/ })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Including proxies' }))
+  expect(screen.getAllByRole('button', { name: /1 × Example Card/ })).toHaveLength(2)
+  expect(screen.getByText('Proxy')).toBeVisible()
+  unmount()
+  render(<LibraryPanel active="Collection" />)
+  await screen.findByRole('button', { name: /1 × Example Card/ })
+  fireEvent.click(screen.getByRole('button', { name: 'Including proxies' }))
+  expect(screen.getByText('Proxy')).toBeVisible()
+})
+it('blocks malformed import without adding partial data', async () => {
+  render(<LibraryPanel active="Settings" />)
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Export backup' })).toBeEnabled())
+  fireEvent.change(screen.getByLabelText('Or paste export'), { target: { value: '1 Good (ABC) 1\nbroken line' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Review import' }))
+  expect(screen.getByText(/Line 2:/)).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Add 1 owned copies' })).toBeDisabled()
+})

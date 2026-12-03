@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest'
+import { applyImport, collectionValue, countCards, emptyLibrary, overview, parseText, readBackup, setProxy, validateLibrary, writeBackup } from './data'
+// Synthetic examples only; personal collection exports must never become fixtures.
+const text = '2 Example Card (ABC) 12\n1 Example Card (ABC) 12\n1 Example Card (ABC) 12 *F*\n1 Front // Back (PABC) OLD-42★ *F*'
+const parsed = () => parseText(text).cards
+const owned = () => applyImport(emptyLibrary(), parsed(), 'collection', '')
+describe('TXT parsing and import', () => {
+  it('combines duplicate printings while keeping foil and collector identities', () => {
+    const result = parseText('\uFEFF' + text.replaceAll('\n', '\r\n'))
+    expect(result.errors).toEqual([])
+    expect(result.cards).toHaveLength(3)
+    expect(result.cards[0].quantity).toBe(3)
+    expect(result.cards[1].foil).toBe(true)
+    expect(result.cards[2]).toMatchObject({ name: 'Front // Back', collectorNumber: 'OLD-42★', foil: true, scryfallId: null })
+  })
+  it('preserves commander sections, names with parentheses, accents and promo suffixes', () => {
+    const result = parseText('// COMMANDER\n1 Éxample (Alternate) (PABC) 24p\n\n1 Second Card (10E) 2026-6 *F*')
+    expect(result.errors).toEqual([])
+    expect(result.cards[0]).toMatchObject({ name: 'Éxample (Alternate)', commander: true, collectorNumber: '24p' })
+    expect(result.cards[1].commander).toBe(false)
+  })
+  it.each(['0 Bad (ABC) 1', '-1 Bad (ABC) 1', '1.5 Bad (ABC) 1', '1 Card', '1 Card (ABC) 1 *X*', '100001 Bad (ABC) 1'])('reports invalid lines without silently dropping them: %s', line => {
+    expect(parseText('1 Good (ABC) 1\n' + line).errors[0]).toContain('Line 2:')
+  })
+  it('rejects unknown sections and empty imports', () => {
+    expect(parseText('// SIDEBOARD\n1 Card (ABC) 1').errors).not.toEqual([])
+    expect(parseText(' \n').errors).not.toEqual([])
+  })
+  it('adds real owned copies, blocks repeated imports regardless of line order', () => {
+    const library = owned()
+    expect(countCards(library.stock)).toBe(5)
+    expect(library.stock.every(c => !c.proxy && c.deckId === null)).toBe(true)
+    expect(() => applyImport(library, parseText(text.split('\n').reverse().join('\n')).cards, 'collection', '')).toThrow('already been imported')
+  })
+  it('decklists preserve commander without changing ownership or existing copies', () => {
+    const library = owned()
+    const cards = parseText('// COMMANDER\n1 Example Card (ABC) 12').cards
+    expect(() => applyImport(library, cards, 'collection', '')).toThrow('deck export')
+    const next = applyImport(library, cards, 'deck', 'Example deck')
+    expect(next.stock).toEqual(library.stock)
+    expect(next.decks[0]).toMatchObject({ name: 'Example deck', cards: [{ commander: true }] })
+    expect(() => applyImport(library, cards, 'deck', ' ')).toThrow()
+  })
+})
+describe('proxy copies and collection views', () => {
+  it('splits a stack, preserves total ownership, and filters proxy copies from real views', () => {
+    const library = owned()
+    const next = setProxy(library, library.stock[0].id, 1, true)
+    expect(countCards(next.stock)).toBe(5)
+    expect(countCards(overview(next.stock, 'General collection'))).toBe(4)
+    expect(countCards(overview(next.stock, 'All collection'))).toBe(4)
+    expect(countCards(overview(next.stock, 'Including proxies'))).toBe(5)
+    expect(countCards(library.stock)).toBe(5)
+    const proxy = next.stock.find(c => c.proxy)!
+    expect(countCards(overview(setProxy(next, proxy.id, 1, false).stock, 'All collection'))).toBe(5)
+  })
+  it('rejects invalid quantities and unknown entries', () => {
+    const library = owned()
+    for (const q of [0, -1, 0.5, 100, NaN]) expect(() => setProxy(library, library.stock[0].id, q, true)).toThrow()
+    expect(() => setProxy(library, 'unknown', 1, true)).toThrow()
+  })
+  it('includes assigned real copies exactly once in All collection and zero proxies in value', () => {
+    const library = owned()
+    library.stock[0].deckId = 'deck'
+    library.stock[1].proxy = true
+    expect(countCards(overview(library.stock, 'General collection'))).toBe(1)
+    expect(countCards(overview(library.stock, 'All collection'))).toBe(4)
+    expect(countCards(overview(library.stock, 'Including proxies'))).toBe(5)
+    let lookedUpProxy = false
+    const value = collectionValue(library.stock, c => { if (c === library.stock[1]) lookedUpProxy = true; return 10 })
+    expect(value).toBe(40)
+    expect(lookedUpProxy).toBe(false)
+    expect(collectionValue(library.stock, () => NaN)).toBe(0)
+  })
+})
+describe('backups', () => {
+  it('round-trips proxies, exact printings and decks without price or credential fields', () => {
+    let library = owned()
+    library = setProxy(library, library.stock[0].id, 1, true)
+    library = applyImport(library, parsed(), 'deck', 'Example')
+    const backup = writeBackup({ ...library, token: 'secret', prices: { example: 100 } } as typeof library)
+    expect(backup).not.toContain('secret')
+    expect(backup).not.toContain('prices')
+    expect(readBackup(backup)).toEqual(library)
+  })
+  it('rejects wrong schema, missing fields, malformed JSON, duplicate IDs and invalid locations', () => {
+    expect(() => readBackup('{')).toThrow()
+    const repeated = owned().stock[0]
+    for (const change of [{ version: 2 }, { stock: [{ ...owned().stock[0], quantity: -1 }] }, { stock: [repeated, repeated] }, { stock: [{ ...owned().stock[0], proxy: 'yes' }] }, { stock: [{ ...owned().stock[0], deckId: 'missing' }] }, { revision: NaN }]) {
+      expect(() => validateLibrary({ ...owned(), ...change })).toThrow()
+    }
+    expect(() => readBackup('{}')).toThrow()
+  })
+})

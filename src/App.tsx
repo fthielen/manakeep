@@ -1,11 +1,12 @@
 import { useState } from 'react'
+import LibraryPanel from './LibraryPanel'
 
 const tabs = [
   { name: 'Decks', icon: 'decks', title: 'No decks yet', text: 'Your next idea starts here. Deck building arrives in Stage 5.' },
   { name: 'Collection', icon: 'collection', title: 'Your collection is empty', text: 'Your collection will live here. Search and collection arrive in Stage 2.' },
   { name: 'Lists', icon: 'lists', title: 'No lists yet', text: 'Binders, wishlists and trade lists, without limits. Lists arrive in Stage 3.' },
   { name: 'Search', icon: 'search', title: 'Search Magic cards', text: 'Search Magic cards and explore printings. Scryfall search arrives in Stage 2.' },
-  { name: 'Settings', icon: 'settings', title: 'Settings', text: 'Private GitHub sync and backup settings arrive in Stage 1.' },
+  { name: 'Settings', icon: 'settings', title: 'Settings', text: 'Your library stays on this device. Import cards and keep a backup.' },
 ] as const
 
 type IconName = typeof tabs[number]['icon']
@@ -33,22 +34,14 @@ export default function App() {
       </aside>
       <main id="main-content">
         <header className="page-heading"><h1>{active.name}</h1><span className="app-name">ManaKeep</span></header>
-        {active.name === 'Collection' && <div className="collection-summary" aria-label="Empty collection"><div className="value-ring"><strong>—</strong><span>0 cards</span></div></div>}
-        <div className="section-tabs">
+        {active.name !== 'Collection' && <div className="section-tabs">
           <span><Icon name={active.icon} />{active.name}</span>
           {active.name === 'Decks' && <span className="inactive-section">Explore</span>}
-          {active.name === 'Collection' && <button onClick={() => setActive(tabs[2])}><Icon name="lists" />Lists</button>}
           {active.name === 'Lists' && <button onClick={() => setActive(tabs[1])}><Icon name="collection" />Collection</button>}
-        </div>
-        {active.name === 'Collection' ? <div className="collection-actions"><div><Icon name="collection" />All collection</div><button onClick={() => setActive(tabs[0])}><Icon name="decks" />Decks</button></div> : active.name !== 'Settings' && <div className="search-toolbar"><div className="search-row"><Icon name="search" /><input aria-label={`Search ${active.name.toLowerCase()}`} placeholder={`Search ${active.name === 'Search' ? 'cards' : active.name.toLowerCase()}`} disabled />{active.name === 'Decks' && <span className="view-label">DECKS</span>}</div><span className="dropdown" aria-hidden="true">▾</span></div>}
-        {active.name === 'Decks' ? <section className="deck-preview" aria-labelledby="empty-title">
-          <h2 id="empty-title">Layout preview · no saved decks</h2>
-          <div className="deck-grid" aria-hidden="true">{Array.from({ length: 6 }, (_, index) => <div className={`deck-tile tile-${index}`} key={index}><div className="deck-caption"><strong>Deck artwork</strong><span>Commander</span></div><div className="mana-placeholders"><i /><i /></div></div>)}</div>
-          <p>Illustrative placeholders. Your decks and card artwork will appear here when deck building is available.</p>
-        </section> : <section className="empty-state" aria-labelledby="empty-title">
-          <div className="empty-icon"><Icon name={active.icon} /></div>
-          <h2 id="empty-title">{active.title}</h2><p>{active.text}</p>
-        </section>}
+        </div>}
+        {['Decks', 'Lists', 'Search'].includes(active.name) && <div className="search-toolbar"><div className="search-row"><Icon name="search" /><input aria-label={`Search ${active.name.toLowerCase()}`} placeholder={`Search ${active.name === 'Search' ? 'cards' : active.name.toLowerCase()}`} disabled />{active.name === 'Decks' && <span className="view-label">DECKS</span>}</div><span className="dropdown" aria-hidden="true">▾</span></div>}
+        <LibraryPanel active={active.name} onLists={() => setActive(tabs[2])} />
+        {['Lists', 'Search'].includes(active.name) && <section className="empty-state"><h2>{active.title}</h2><p>{active.text}</p></section>}
         {active.name === 'Settings' && <section className="settings-info">
           <h2>Install ManaKeep</h2><p>On iPhone, open this app in Safari, tap Share, then Add to Home Screen. Open it once while online before trying it offline.</p>
           <h2>About</h2><p>ManaKeep is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.</p>

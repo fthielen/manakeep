@@ -1,0 +1,121 @@
+export interface Printing {
+  name: string
+  set: string
+  collectorNumber: string
+  foil: boolean
+  // Resolved against Scryfall in Stage 2; retain the exact export identity until then.
+  scryfallId: string | null
+}
+export interface Stock extends Printing { id: string; quantity: number; proxy: boolean; deckId: string | null }
+export interface DeckLine extends Printing { quantity: number; commander: boolean }
+export interface Deck { id: string; name: string; cards: DeckLine[] }
+export interface Library { version: 1; revision: number; stock: Stock[]; decks: Deck[]; imports: string[] }
+export const emptyLibrary = (): Library => ({ version: 1, revision: 0, stock: [], decks: [], imports: [] })
+export const printingKey = (p: Printing) => JSON.stringify([p.set.toLowerCase(), p.collectorNumber, p.foil])
+export type Overview = 'General collection' | 'All collection' | 'Including proxies'
+export function overview(stock: Stock[], view: Overview) {
+  return stock.filter(card => (view === 'Including proxies' || !card.proxy) && (view !== 'General collection' || card.deckId === null))
+}
+export const countCards = (cards: { quantity: number }[]) => cards.reduce((sum, card) => sum + card.quantity, 0)
+// Prices are supplied by a future device-only cache, never persisted in library backups.
+export function collectionValue(cards: Stock[], price: (card: Printing) => number | undefined) {
+  return cards.reduce((sum, card) => {
+    if (card.proxy) return sum
+    const value = price(card)
+    return sum + (value !== undefined && Number.isFinite(value) && value >= 0 ? value * card.quantity : 0)
+  }, 0)
+}
+export function parseText(text: string) {
+  const cards: DeckLine[] = []
+  const errors: string[] = []
+  const entries = new Map<string, DeckLine>()
+  let commander = false
+  text.replace(/^\uFEFF/, '').split(/\r?\n/).forEach((raw, index) => {
+    const line = raw.trim()
+    if (!line) { commander = false; return }
+    if (line.startsWith('//')) {
+      const heading = line.slice(2).trim().toUpperCase()
+      if (!['COMMANDER', 'MAIN', 'MAINBOARD', 'DECK'].includes(heading)) errors.push(`Line ${index + 1}: unsupported section “${heading}”. Import main deck cards separately.`)
+      commander = heading === 'COMMANDER'
+      return
+    }
+    const match = /^(\d+)\s+(.+)\s+\(([A-Za-z0-9]+)\)\s+(\S+?)(?:\s+(\*F\*))?$/.exec(line)
+    if (!match || !Number.isSafeInteger(Number(match[1])) || Number(match[1]) < 1 || Number(match[1]) > 100000) {
+      errors.push(`Line ${index + 1}: expected “quantity Name (SET) collector-number”, optionally followed by *F*.`)
+      return
+    }
+    const card: DeckLine = { quantity: Number(match[1]), name: match[2].trim(), set: match[3].toUpperCase(), collectorNumber: match[4], foil: Boolean(match[5]), scryfallId: null, commander }
+    const key = JSON.stringify([printingKey(card), card.commander])
+    const existing = entries.get(key)
+    if (existing) existing.quantity += card.quantity
+    else { cards.push(card); entries.set(key, card) }
+  })
+  if (!cards.length && !errors.length) errors.push('No cards found.')
+  if (cards.some(c => c.quantity > 100000) || countCards(cards) > 1000000) errors.push('Import exceeds the supported card quantity.')
+  return { cards, errors }
+}
+export function importSignature(cards: DeckLine[], destination: 'collection' | 'deck', name: string) {
+  return JSON.stringify([destination, destination === 'deck' ? name.trim() : '', cards.map(c => [printingKey(c), c.quantity, c.commander]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))])
+}
+export function applyImport(library: Library, cards: DeckLine[], destination: 'collection' | 'deck', name: string): Library {
+  const signature = importSignature(cards, destination, name)
+  if (library.imports.includes(signature)) throw Error('This export has already been imported. No copies were added.')
+  if (!cards.length || (destination === 'deck' && !name.trim())) throw Error('Choose a deck name and include at least one card.')
+  if (destination === 'collection' && cards.some(c => c.commander)) throw Error('This looks like a deck export. Import it as a decklist to avoid adding uncertain owned copies.')
+  const next = structuredClone(library)
+  if (destination === 'deck') next.decks.push({ id: crypto.randomUUID(), name: name.trim(), cards: structuredClone(cards) })
+  else {
+    const available = new Map(next.stock.filter(c => !c.proxy && c.deckId === null).map(c => [printingKey(c), c]))
+    for (const { commander: _commander, ...card } of cards) {
+      const existing = available.get(printingKey(card))
+      if (existing) existing.quantity += card.quantity
+      else {
+        const entry = { ...card, id: crypto.randomUUID(), proxy: false, deckId: null }
+        next.stock.push(entry); available.set(printingKey(card), entry)
+      }
+    }
+  }
+  next.imports.push(signature)
+  return validateLibrary(next)
+}
+export function setProxy(library: Library, id: string, quantity: number, proxy: boolean): Library {
+  const next = structuredClone(library)
+  const card = next.stock.find(c => c.id === id)
+  if (!card || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > card.quantity) throw Error('Choose a valid number of copies.')
+  if (card.proxy === proxy) return next
+  if (quantity === card.quantity) card.proxy = proxy
+  else { card.quantity -= quantity; next.stock.push({ ...card, id: crypto.randomUUID(), quantity, proxy }) }
+  return next
+}
+export function validateLibrary(input: unknown): Library {
+  const fail = (): never => { throw Error('Invalid or unsupported ManaKeep backup. Nothing was changed.') }
+  const obj = (x: unknown): Record<string, unknown> => x !== null && typeof x === 'object' && !Array.isArray(x) ? x as Record<string, unknown> : fail()
+  const str = (x: unknown, max = 300): string => typeof x === 'string' && x.trim().length > 0 && x.length <= max ? x : fail()
+  const integer = (x: unknown, min: number, max: number): number => typeof x === 'number' && Number.isSafeInteger(x) && x >= min && x <= max ? x : fail()
+  const bool = (x: unknown): boolean => typeof x === 'boolean' ? x : fail()
+  const list = (x: unknown, max = 50000): unknown[] => Array.isArray(x) && x.length <= max ? x : fail()
+  const printing = (x: Record<string, unknown>): Printing => ({ name: str(x.name), set: str(x.set, 30), collectorNumber: str(x.collectorNumber, 50), foil: bool(x.foil), scryfallId: x.scryfallId === null ? null : str(x.scryfallId, 100) })
+  const root = obj(input)
+  if (root.version !== 1) fail()
+  const decks: Deck[] = list(root.decks, 5000).map(value => {
+    const d = obj(value)
+    return { id: str(d.id, 100), name: str(d.name), cards: list(d.cards).map(value => { const c = obj(value); return { ...printing(c), quantity: integer(c.quantity, 1, 100000), commander: bool(c.commander) } }) }
+  })
+  const stock: Stock[] = list(root.stock).map(value => {
+    const c = obj(value)
+    const deckId = c.deckId === null ? null : str(c.deckId, 100)
+    if (deckId !== null && !decks.some(d => d.id === deckId)) fail()
+    return { ...printing(c), id: str(c.id, 100), quantity: integer(c.quantity, 1, 100000), proxy: bool(c.proxy), deckId }
+  })
+  if (new Set(stock.map(c => c.id)).size !== stock.length || new Set(decks.map(d => d.id)).size !== decks.length || countCards(stock) > 1000000) fail()
+  return { version: 1, revision: integer(root.revision, 0, Number.MAX_SAFE_INTEGER), stock, decks, imports: list(root.imports, 10000).map(s => str(s, 10000000)) }
+}
+export function readBackup(text: string) {
+  if (text.length > 20000000) throw Error('Backup is too large (maximum 20 MB).')
+  try { return validateLibrary(JSON.parse(text)) } catch { throw Error('Invalid or unsupported ManaKeep backup. Nothing was changed.') }
+}
+export function writeBackup(library: Library) {
+  const text = JSON.stringify(validateLibrary(library), null, 2)
+  if (new TextEncoder().encode(text).byteLength > 20000000) throw Error('Library exceeds the 20 MB backup limit. No changes were saved.')
+  return text
+}
