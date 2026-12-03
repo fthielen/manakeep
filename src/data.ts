@@ -6,11 +6,13 @@ export interface Printing {
   // Resolved against Scryfall in Stage 2; retain the exact export identity until then.
   scryfallId: string | null
 }
-export interface Stock extends Printing { id: string; quantity: number; proxy: boolean; deckId: string | null }
+export interface Stock extends Printing { id: string; quantity: number; proxy: boolean; deckId: string | null; listId: string | null }
 export interface DeckLine extends Printing { quantity: number; commander: boolean }
 export interface Deck { id: string; name: string; cards: DeckLine[] }
-export interface Library { version: 1; revision: number; stock: Stock[]; decks: Deck[]; imports: string[] }
-export const emptyLibrary = (): Library => ({ version: 1, revision: 0, stock: [], decks: [], imports: [] })
+export interface WantedCard extends Printing { id: string; quantity: number; proxy: boolean }
+export interface CardList { id: string; name: string; kind: 'owned' | 'unowned'; cards: WantedCard[] }
+export interface Library { version: 2; revision: number; stock: Stock[]; decks: Deck[]; lists: CardList[]; imports: string[] }
+export const emptyLibrary = (): Library => ({ version: 2, revision: 0, stock: [], decks: [], lists: [], imports: [] })
 export const printingKey = (p: Printing) => JSON.stringify([p.set.toLowerCase(), p.collectorNumber, p.foil])
 export type Overview = 'General collection' | 'All collection' | 'Including proxies'
 export function overview(stock: Stock[], view: Overview) {
@@ -65,12 +67,12 @@ export function applyImport(library: Library, cards: DeckLine[], destination: 'c
   const next = structuredClone(library)
   if (destination === 'deck') next.decks.push({ id: crypto.randomUUID(), name: name.trim(), cards: structuredClone(cards) })
   else {
-    const available = new Map(next.stock.filter(c => !c.proxy && c.deckId === null).map(c => [printingKey(c), c]))
+    const available = new Map(next.stock.filter(c => !c.proxy && c.deckId === null && c.listId === null).map(c => [printingKey(c), c]))
     for (const { commander: _commander, ...card } of cards) {
       const existing = available.get(printingKey(card))
       if (existing) existing.quantity += card.quantity
       else {
-        const entry = { ...card, id: crypto.randomUUID(), proxy: false, deckId: null }
+        const entry = { ...card, id: crypto.randomUUID(), proxy: false, deckId: null, listId: null }
         next.stock.push(entry); available.set(printingKey(card), entry)
       }
     }
@@ -96,7 +98,21 @@ export function validateLibrary(input: unknown): Library {
   const list = (x: unknown, max = 50000): unknown[] => Array.isArray(x) && x.length <= max ? x : fail()
   const printing = (x: Record<string, unknown>): Printing => ({ name: str(x.name), set: str(x.set, 30), collectorNumber: str(x.collectorNumber, 50), foil: bool(x.foil), scryfallId: x.scryfallId === null ? null : str(x.scryfallId, 100) })
   const root = obj(input)
-  if (root.version !== 1) fail()
+  if (root.version !== 1 && root.version !== 2) fail()
+  // Earlier stages have no list membership. Migrate in memory; save atomically on the next edit.
+  const legacy = root.version === 1
+  if (legacy && root.lists !== undefined) fail()
+  const lists: CardList[] = (legacy ? [] : list(root.lists, 5000)).map(value => {
+    const item = obj(value)
+    if (item.kind !== 'owned' && item.kind !== 'unowned') fail()
+    const cards: WantedCard[] = list(item.cards).map(value => {
+      const c = obj(value)
+      return { ...printing(c), id: str(c.id, 100), quantity: integer(c.quantity, 1, 100000), proxy: bool(c.proxy) }
+    })
+    if ((item.kind === 'owned' && cards.length > 0) || new Set(cards.map(c => c.id)).size !== cards.length || countCards(cards) > 1000000) fail()
+    return { id: str(item.id, 100), name: str(item.name), kind: item.kind as 'owned' | 'unowned', cards }
+  })
+  if (new Set(lists.map(l => l.id)).size !== lists.length) fail()
   const decks: Deck[] = list(root.decks, 5000).map(value => {
     const d = obj(value)
     return { id: str(d.id, 100), name: str(d.name), cards: list(d.cards).map(value => { const c = obj(value); return { ...printing(c), quantity: integer(c.quantity, 1, 100000), commander: bool(c.commander) } }) }
@@ -104,11 +120,14 @@ export function validateLibrary(input: unknown): Library {
   const stock: Stock[] = list(root.stock).map(value => {
     const c = obj(value)
     const deckId = c.deckId === null ? null : str(c.deckId, 100)
+    const listId = legacy ? null : c.listId === null ? null : str(c.listId, 100)
+    if (legacy && c.listId !== undefined && c.listId !== null) fail()
     if (deckId !== null && !decks.some(d => d.id === deckId)) fail()
-    return { ...printing(c), id: str(c.id, 100), quantity: integer(c.quantity, 1, 100000), proxy: bool(c.proxy), deckId }
+    if (listId !== null && (!lists.some(l => l.id === listId && l.kind === 'owned') || deckId !== null)) fail()
+    return { ...printing(c), id: str(c.id, 100), quantity: integer(c.quantity, 1, 100000), proxy: bool(c.proxy), deckId, listId }
   })
   if (new Set(stock.map(c => c.id)).size !== stock.length || new Set(decks.map(d => d.id)).size !== decks.length || countCards(stock) > 1000000) fail()
-  return { version: 1, revision: integer(root.revision, 0, Number.MAX_SAFE_INTEGER), stock, decks, imports: list(root.imports, 10000).map(s => str(s, 10000000)) }
+  return { version: 2, lists, revision: integer(root.revision, 0, Number.MAX_SAFE_INTEGER), stock, decks, imports: list(root.imports, 10000).map(s => str(s, 10000000)) }
 }
 export function readBackup(text: string) {
   if (text.length > 20000000) throw Error('Backup is too large (maximum 20 MB).')
@@ -120,12 +139,13 @@ export function writeBackup(library: Library) {
   return text
 }
 
-export function addCopies(library: Library, printing: Printing, quantity: number, proxy: boolean): Library {
+export function addCopies(library: Library, printing: Printing, quantity: number, proxy: boolean, listId: string | null = null): Library {
+  if (listId !== null && !library.lists.some(l => l.id === listId && l.kind === 'owned')) throw Error('Choose an owned list.')
   if (!printing.scryfallId || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100000) throw Error('Choose a printing and a valid quantity.')
   const next = structuredClone(library)
-  const existing = next.stock.find(c => c.deckId === null && c.proxy === proxy && c.foil === printing.foil && (c.scryfallId ? c.scryfallId === printing.scryfallId : printingKey(c) === printingKey(printing)))
+  const existing = next.stock.find(c => c.deckId === null && c.listId === listId && c.proxy === proxy && c.foil === printing.foil && (c.scryfallId ? c.scryfallId === printing.scryfallId : printingKey(c) === printingKey(printing)))
   if (existing) { existing.quantity += quantity; existing.scryfallId = printing.scryfallId }
-  else next.stock.push({ ...printing, id: crypto.randomUUID(), quantity, proxy, deckId: null })
+  else next.stock.push({ ...printing, id: crypto.randomUUID(), quantity, proxy, deckId: null, listId })
   return validateLibrary(next)
 }
 

@@ -29,7 +29,7 @@ describe('IndexedDB library transactions', () => {
   })
   it('invalid writes leave the last committed library intact', async () => {
     const saved = await saveLibrary(emptyLibrary(), 0)
-    await expect(saveLibrary({ ...saved, version: 2 } as never, 1)).rejects.toThrow()
+    await expect(saveLibrary({ ...saved, version: 3 } as never, 1)).rejects.toThrow()
     expect(await loadLibrary()).toEqual(saved)
   })
   it('reports unavailable storage without pretending the data was saved', async () => {
@@ -37,4 +37,21 @@ describe('IndexedDB library transactions', () => {
     await expect(loadLibrary()).rejects.toThrow('unavailable')
     await expect(saveLibrary(emptyLibrary(), 0)).rejects.toThrow('unavailable')
   })
+})
+it('loads a legacy Stage 2 record and upgrades it only on a successful save', async () => {
+  const legacy = { version: 1, revision: 4, stock: [], decks: [], imports: ['history'] }
+  await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open('manakeep-library', 1)
+    request.onupgradeneeded = () => request.result.createObjectStore('library')
+    request.onsuccess = () => {
+      const db = request.result, tx = db.transaction('library', 'readwrite')
+      tx.objectStore('library').put(legacy, 'current')
+      tx.oncomplete = () => { db.close(); resolve() }; tx.onerror = () => reject(tx.error)
+    }
+  })
+  const upgraded = await loadLibrary()
+  expect(upgraded).toMatchObject({ version: 2, revision: 4, lists: [], imports: ['history'] })
+  const saved = await saveLibrary(upgraded, 4)
+  expect(saved.revision).toBe(5)
+  expect(await loadLibrary()).toEqual(saved)
 })

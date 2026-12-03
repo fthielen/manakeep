@@ -38,3 +38,12 @@ it('batches at 75 identifiers and reports progress', async () => {
   expect(progress).toHaveBeenLastCalledWith(76, 76)
   expect(result.missing).toHaveLength(76)
 })
+it('resolves wanted printings without creating owned copies or changing wanted quantities/proxies', async () => {
+  const { createList, addWanted } = await import('./lists')
+  let library = createList(emptyLibrary(), 'Wishes', 'unowned')
+  library = addWanted(library, library.lists[0].id, { name: info.name, set: info.set, collectorNumber: info.collectorNumber, foil: false, scryfallId: null }, 2, true)
+  const result = await resolvePrintings(library, { [info.id]: info }, new AbortController().signal, vi.fn())
+  expect(result.library.stock).toEqual([])
+  expect(result.library.lists[0].cards[0]).toMatchObject({ scryfallId: info.id, quantity: 2, proxy: true })
+  expect(library.lists[0].cards[0].scryfallId).toBeNull()
+})

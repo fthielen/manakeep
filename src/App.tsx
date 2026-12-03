@@ -39,9 +39,8 @@ export default function App() {
           {active.name === 'Decks' && <span className="inactive-section">Explore</span>}
           {active.name === 'Lists' && <button onClick={() => setActive(tabs[1])}><Icon name="collection" />Collection</button>}
         </div>}
-        {['Decks', 'Lists'].includes(active.name) && <div className="search-toolbar"><div className="search-row"><Icon name="search" /><input aria-label={`Search ${active.name.toLowerCase()}`} placeholder={`Search ${active.name === 'Search' ? 'cards' : active.name.toLowerCase()}`} disabled />{active.name === 'Decks' && <span className="view-label">DECKS</span>}</div><span className="dropdown" aria-hidden="true">▾</span></div>}
-        <LibraryPanel active={active.name} onLists={() => setActive(tabs[2])} />
-        {active.name === 'Lists' && <section className="empty-state"><h2>{active.title}</h2><p>{active.text}</p></section>}
+        {active.name === 'Decks' && <div className="search-toolbar"><div className="search-row"><Icon name="search" /><input aria-label={`Search ${active.name.toLowerCase()}`} placeholder="Search decks" disabled />{active.name === 'Decks' && <span className="view-label">DECKS</span>}</div><span className="dropdown" aria-hidden="true">▾</span></div>}
+        <LibraryPanel active={active.name} onLists={() => setActive(tabs[2])} onSearch={() => setActive(tabs[3])} />
         {active.name === 'Settings' && <section className="settings-info">
           <h2>Install ManaKeep</h2><p>On iPhone, open this app in Safari, tap Share, then Add to Home Screen. Open it once while online before trying it offline.</p>
           <h2>About</h2><p>ManaKeep is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.</p>

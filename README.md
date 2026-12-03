@@ -2,9 +2,9 @@
 
 A personal, local-first Magic: The Gathering collection and deck PWA. One user, no accounts. App code is public; collection data and credentials must never be committed here.
 
-## Current stage: 2 — Scryfall search and collection
+## Current stage: 3 — Owned and unowned lists
 
-Stages 0, 1 and 2 are complete. Built: the PWA shell, IndexedDB library, reviewed TXT imports, proxy copies, JSON backups, Scryfall printing search, artwork and card details, exact import resolution, and adding/removing owned copies. GitHub sync and credentials were deferred by agreement. Prices, deck assignment, deck editing and list management remain later stages.
+Stages 0–3 are complete. Built: the PWA shell, IndexedDB library, reviewed TXT imports, proxy copies, JSON backups, Scryfall printing search, artwork and card details, exact import resolution, adding/removing owned copies, and owned/unowned lists with quantity-safe moves and acquisition. GitHub sync and credentials were deferred by agreement. Prices, deck assignment, deck editing and additional import/export formats remain later stages.
 
 The visual reference is the user's iPhone ManaBox screenshots: near-black surfaces, mint selected states, pill search bars, a two-column mobile deck grid and three-column card thumbnails. Imported decklists now populate the deck grid. Card thumbnails display Scryfall artwork after search or exact lookup; unresolved or unavailable images retain text placeholders. Personal screenshot content and collection exports must not be copied into this public repository.
 
@@ -29,7 +29,7 @@ Assigned-copy filtering is supported by the data model; assigning copies in the 
 
 The library is stored in this origin's IndexedDB, on this device and browser only. Clearing website data can erase it; Safari and a Home Screen install may have separate storage. Export a backup before switching browsers, installing, resetting, or moving devices. No collection data is sent to GitHub and no token is required. Failed storage writes leave the previous transaction intact. A revision check prevents another open tab from silently overwriting newer changes; reload when prompted.
 
-The versioned model retains exact set/collector-number/foil identifiers and a nullable Scryfall ID. Stage 2 resolves exact printings to Scryfall IDs without guessing editions. Version 1 backups remain compatible. Backup validation checks schema, quantities, unique IDs and deck references. Backups preserve proxy flags, locations, commander designations, imported decklists and repeat-import history; unknown credential and price fields are discarded.
+The versioned model retains exact set/collector-number/foil identifiers and a nullable Scryfall ID. Stage 2 resolves exact printings to Scryfall IDs without guessing editions. Version 1 backups remain compatible. Backup validation checks schema, quantities, unique IDs, deck references, list kinds and owned-list membership. Version 2 backups additionally preserve lists and wanted entries. Backups preserve proxy flags, locations, commander designations, imported decklists and repeat-import history; unknown credential and price fields are discarded.
 
 The working name is **ManaKeep**. Other name ideas: Folio, Manafolio, Cardkeep.
 
@@ -43,6 +43,22 @@ The working name is **ManaKeep**. Other name ideas: Folio, Manafolio, Cardkeep.
 Search requires a connection. Local collection filtering, saved quantities/proxies, and previously cached details work offline. Metadata is kept in a separate disposable IndexedDB cache; prices and full API responses are discarded. The production service worker caches viewed Scryfall images (up to 300 for 30 days), with a text fallback if an image is unavailable. Artwork that has not been viewed or has been evicted is not guaranteed offline. JSON backups preserve Scryfall IDs but exclude metadata, artwork, and prices; use lookup again after restoring on a new device. Storage/cache failures and stale-tab writes are reported instead of pretending a save succeeded.
 
 Scryfall receives submitted search queries and set/collector identifiers during lookup. Owned quantities, proxy flags, deck names and backups are not sent. No API key, account or GitHub token is required. Search queries are restricted to English printings for this stage. No prices or collection valuation are displayed yet; proxies remain excluded from the value helper.
+
+## Stage 3 workflow
+
+1. Open **Lists → New list**, enter a name, and choose **Owned** (binder/trade pile) or **Unowned** (wishlist/ideas). Lists can be renamed, filtered by name/type, and deleted after review. Their type is fixed so changing a label cannot accidentally create or erase ownership.
+2. **Owned lists organize existing physical copies.** In Collection, open a card, choose a quantity and a destination under **Move copies to**, then use **Move copies**. A partial move splits the stack while preserving the exact printing, foil and proxy status. Move between owned lists or back to **General collection — no list**. Save any Proxy changes first. Deck-bound copies cannot be moved in this stage.
+3. **General collection includes all non-deck-bound real copies**, whether unlisted or organized in an owned list. Owned-list membership labels the location; it does not duplicate cards or hide available cards from General. All collection counts each real copy once. Including proxies additionally includes proxy copies. Proxy badges/exclusions apply in owned lists too; select **Including proxies** within a list to see them.
+4. Open a list and choose **Find cards for this list**. Search preselects that destination. For an owned destination, adding records **additional owned copies**, rather than moving existing ones. For an unowned destination, adding records **wanted copies only** and leaves owned totals unchanged. The search detail's **Add to** selector can also choose any list or General collection.
+5. In an unowned list, open a card to set its wanted quantity or Proxy flag. Wanted printings keep their own set, collector number, Scryfall ID and finish; foil and proxy entries remain distinct when added. They never contribute to collection totals or value, even if you own the same printing elsewhere.
+6. **Mark copies acquired…** previews a selected quantity, then **Confirm acquired copies** records it as owned in General collection and reduces the wishlist by exactly that amount. This action is only for copies you have actually acquired. It preserves proxy/foil/printing identity. **Remove wanted copies…** affects only the plan, while **Save wanted entry** sets that entry's total wanted quantity without creating ownership.
+7. Deleting an owned list releases its copies to the unlisted general collection without deleting them. Deleting an unowned list removes its wanted entries and never changes owned cards. Every list deletion has a separate confirmation and cancel action. Stock quantities, list names and wanted entries persist offline and in JSON backups.
+
+### Stage 3 storage compatibility
+
+The library now uses **schema version 2**. Existing Stage 1/2 IndexedDB records and version 1 backup files migrate in memory to empty lists and `listId: null`, preserving IDs, printings, quantities, proxy flags, decklists, import history and revision. The next successful edit writes the new schema atomically. Schema version 2 requires valid owned-list references and rejects cards bound to both a deck and a list. Owned lists contain membership references through stock entries, never a second inventory count; only unowned lists have independent wanted entries.
+
+New backups include list membership and wanted cards. Version 1 backups still restore, replacing the whole library (including any current lists) after the replacement review. Earlier app versions cannot read version 2 backups: update/relaunch ManaKeep before restoring a new backup. Keep a backup before updating and close old tabs to pick up the current app shell. Metadata and prices are still excluded from backups. Exact lookup in Settings/Collection also resolves wanted entries, without turning them into owned copies. The existing stale-tab revision check protects list edits, moves and acquisitions.
 
 ## Run locally
 
@@ -130,6 +146,27 @@ Automated logic/storage/UI tests run with `npm test`. Production-browser checks 
 
 Automated Stage 2 tests cover normalized metadata, exact matching, batching/cancellation, finish and proxy separation, quantity removal, search errors/rate limits, pagination and stale-result handling. Production-browser checks use live public Scryfall examples through the environment’s TLS-verified proxy transport and verify search, exact import lookup, real images, adding proxies, local filtering, saved IDs, offline cached details/artwork and phone/laptop overflow. The cloud Chromium trust store does not trust the environment proxy certificate; it was left unchanged. These checks forward live Scryfall responses through the existing verified proxy rather than disabling TLS checks. Direct HTTPS in physical iPhone Safari, Files interactions and safe areas remain manual checks.
 
+## Stage 3 manual verification
+
+### iPhone
+
+- Create one Owned binder and one Unowned wishlist in Lists. Rename them, use the name/type filters, and reopen each. Check the forms, keyboard, list rows, card dialogs, notch and home indicator in Safari and the Home Screen app.
+- Import a few owned copies. In Collection, move only part of a stack into the binder, then between owned lists and back to no list. Verify General/All totals never change, the remaining quantities are correct, and location labels follow the copies.
+- Open a binder card and mark one copy Proxy. Verify default real counts exclude it, Including proxies shows its badge, and the proxy stays in its binder. Delete the binder, first cancelling and then confirming; verify all copies remain owned and proxy status survives.
+- In a wishlist, use Find cards for this list, choose a printing and add wanted copies. Check that Search preselects the wishlist and your owned totals do not increase. Edit wanted quantity/proxy status and verify the same.
+- Mark only one wanted copy acquired. Cancel once, then confirm. Verify the wishlist decreases by one and General increases by exactly one; acquired proxies appear only in Including proxies. Try removing wanted entries and deleting a wishlist; owned cards must remain unchanged.
+- Export a backup to Files, restore it, then relaunch offline. Verify names, quantities, membership, wanted printings and proxy badges survive. Create/rename a list offline and relaunch again.
+
+### Laptop
+
+- Repeat partial moves, proxy splits, acquisition and both kinds of deletion above. Add the same printing to two different owned lists; each location must retain its own quantity without duplicates in collection totals.
+- Use keyboard navigation through create/rename forms, Search's Add to selector, move controls, wanted-card dialogs, and all confirmation/cancel actions. Check focus after closing dialogs. Resize to phone width and check all screens for horizontal overflow.
+- Restore a version 1 backup from Stage 1/2. Confirm its owned cards, decklists and proxies survive with empty lists. Export a version 2 backup and restore it in a fresh browser profile; verify both list kinds and membership. Try an invalid backup that points owned cards to a nonexistent or unowned list; the restore must be rejected.
+- Open two tabs. Save a list change in one, then attempt a move/rename/acquisition in the stale tab. Verify the reload message appears rather than overwriting newer changes.
+- Verify importing or adding new General collection copies does not silently increase stacks already located in a binder. Verify list edits do not change decklists or assign cards to decks.
+
+Stage 3 logic/UI/storage tests cover conservation of owned quantities, exclusive list membership, invalid moves, proxy/foil separation, explicit acquisition, safe deletion, schema migration and backup validation. Production-browser checks exercise phone/laptop flows, version 1 restore, live search into a wishlist through the existing TLS-verified proxy transport, backup round-trips, offline list edits/reload and overflow. Physical iPhone Safari/Files/keyboard/safe-area checks remain manual.
+
 ## Stage boundaries
 
 Stop after each stage, commit it separately, provide manual checks, and wait for confirmation before starting the next.
@@ -137,7 +174,7 @@ Stop after each stage, commit it separately, provide manual checks, and wait for
 0. Scaffold (complete).
 1. Local data model, IndexedDB, reviewed TXT imports, proxy tracking and backups (complete; simplified by agreement).
 2. Scryfall search, exact printing resolution, artwork and collection additions/removal (complete).
-3. Owned and unowned lists.
+3. Owned and unowned lists, quantity-safe moves and explicit acquisition (complete).
 4. Additional CSV and text import/export options (initial TXT import is in Stage 1).
 5. Deck editor and owned/missing cards.
 6. Deck stats, legality and current official Commander bracket rules.
@@ -148,7 +185,9 @@ Write logic tests alongside each stage. Prices belong in a device cache, never t
 ## Project map
 
 - `src/App.tsx`: accessible navigation.
-- `src/LibraryPanel.tsx`: imports, collection overviews, proxy dialog, decklists and backups.
+- `src/LibraryPanel.tsx`: imports, collection overviews, proxy/move dialog, decklists and backups.
+- `src/ListsPanel.tsx`, `src/lists.ts`: list management, owned membership and wanted/acquired copies.
+- `src/lists.test.ts`, `src/ListsPanel.test.tsx`: Stage 3 logic and UI tests.
 - `src/data.ts`: versioned model, TXT parser, proxy/view/value rules and backup validation.
 - `src/storage.ts`: IndexedDB library transactions and revision protection.
 - `src/scryfall.ts`: normalized API client, request queue and exact printing matching.

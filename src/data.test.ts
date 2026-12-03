@@ -86,7 +86,7 @@ describe('backups', () => {
   it('rejects wrong schema, missing fields, malformed JSON, duplicate IDs and invalid locations', () => {
     expect(() => readBackup('{')).toThrow()
     const repeated = owned().stock[0]
-    for (const change of [{ version: 2 }, { stock: [{ ...owned().stock[0], quantity: -1 }] }, { stock: [repeated, repeated] }, { stock: [{ ...owned().stock[0], proxy: 'yes' }] }, { stock: [{ ...owned().stock[0], deckId: 'missing' }] }, { revision: NaN }]) {
+    for (const change of [{ version: 3 }, { stock: [{ ...owned().stock[0], quantity: -1 }] }, { stock: [repeated, repeated] }, { stock: [{ ...owned().stock[0], proxy: 'yes' }] }, { stock: [{ ...owned().stock[0], deckId: 'missing' }] }, { revision: NaN }]) {
       expect(() => validateLibrary({ ...owned(), ...change })).toThrow()
     }
     expect(() => readBackup('{}')).toThrow()
