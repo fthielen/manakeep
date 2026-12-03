@@ -1,11 +1,11 @@
 import { useState } from 'react'
 
 const tabs = [
-  { name: 'Decks', icon: 'decks', title: 'A home for every deck.', text: 'Your next idea starts here. Deck building arrives in Stage 5.' },
-  { name: 'Collection', icon: 'collection', title: 'Every card, accounted for.', text: 'Your collection will live here. Search and collection arrive in Stage 2.' },
-  { name: 'Lists', icon: 'lists', title: 'Keep your cards in order.', text: 'Binders, wishlists and trade lists, without limits. Lists arrive in Stage 3.' },
-  { name: 'Search', icon: 'search', title: 'Find your next favourite.', text: 'Search Magic cards and explore printings. Scryfall search arrives in Stage 2.' },
-  { name: 'Settings', icon: 'settings', title: 'Make yourself at home.', text: 'Private GitHub sync and backup settings arrive in Stage 1.' },
+  { name: 'Decks', icon: 'decks', title: 'No decks yet', text: 'Your next idea starts here. Deck building arrives in Stage 5.' },
+  { name: 'Collection', icon: 'collection', title: 'Your collection is empty', text: 'Your collection will live here. Search and collection arrive in Stage 2.' },
+  { name: 'Lists', icon: 'lists', title: 'No lists yet', text: 'Binders, wishlists and trade lists, without limits. Lists arrive in Stage 3.' },
+  { name: 'Search', icon: 'search', title: 'Search Magic cards', text: 'Search Magic cards and explore printings. Scryfall search arrives in Stage 2.' },
+  { name: 'Settings', icon: 'settings', title: 'Settings', text: 'Private GitHub sync and backup settings arrive in Stage 1.' },
 ] as const
 
 type IconName = typeof tabs[number]['icon']
@@ -25,27 +25,27 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <a className="brand" href={import.meta.env.BASE_URL} aria-label="ManaKeep home"><img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" /><span>ManaKeep<small>YOUR PERSONAL CARD ROOM</small></span></a>
+        <a className="brand" href={import.meta.env.BASE_URL} aria-label="ManaKeep home"><img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" /><span>ManaKeep</span></a>
         <nav aria-label="Main navigation">{tabs.map(tab => (
           <button key={tab.name} aria-current={active.name === tab.name ? 'page' : undefined} onClick={() => setActive(tab)}><Icon name={tab.icon} /><span>{tab.name}</span></button>
         ))}</nav>
-        <p className="sidebar-note">A place for your cards.<br />Room for every idea.</p>
+
       </aside>
       <main id="main-content">
-        <header><span className="eyebrow">YOUR CARD ROOM</span><span className="stage-label">Stage 0 · Foundation</span></header>
-        <div className="page-heading"><h1>{active.name}</h1><p>{active.name === 'Decks' ? 'Big ideas. All the room you need.' : 'Your personal Magic companion.'}</p></div>
+        <header className="page-heading"><h1>{active.name}</h1><span className="app-name">ManaKeep</span></header>
+        <div className="section-tabs"><span><Icon name={active.icon} />{active.name}</span></div>
+        {active.name !== 'Settings' && <div className="search-row"><Icon name="search" /><input aria-label={`Search ${active.name.toLowerCase()}`} placeholder={`Search ${active.name === 'Search' ? 'cards' : active.name.toLowerCase()}`} disabled /><span className="view-label">{active.name === 'Decks' ? 'DECKS' : active.name.toUpperCase()}</span></div>}
         <section className="empty-state" aria-labelledby="empty-title">
-          <div className="card-motif" aria-hidden="true"><div /><div /><div><Icon name={active.icon} /></div></div>
-          <span className="eyebrow">A FRESH START</span>
+          <div className="empty-icon"><Icon name={active.icon} /></div>
           <h2 id="empty-title">{active.title}</h2><p>{active.text}</p>
-          <span className="coming-soon">Your space is ready. More to come.</span>
+          <span className="coming-soon">Not available yet</span>
         </section>
         {active.name === 'Settings' && <section className="settings-info">
           <h2>Install ManaKeep</h2><p>On iPhone, open this app in Safari, tap Share, then Add to Home Screen. Open it once while online before trying it offline.</p>
           <h2>About</h2><p>ManaKeep is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.</p>
           <p>Card data and images will be provided by <a href="https://scryfall.com">Scryfall</a>. ManaKeep is not affiliated with Scryfall.</p>
         </section>}
-        <footer>ManaKeep <span>Built for your collection, at your pace.</span></footer>
+
       </main>
     </div>
   )
