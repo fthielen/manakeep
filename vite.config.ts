@@ -28,6 +28,11 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         navigateFallback: 'index.html',
+        runtimeCaching: [{
+          urlPattern: /^https:\/\/cards\.scryfall\.io\//,
+          handler: 'CacheFirst',
+          options: { cacheName: 'manakeep-card-images', cacheableResponse: { statuses: [0, 200] }, expiration: { maxEntries: 300, maxAgeSeconds: 30 * 24 * 60 * 60 } },
+        }],
       },
     }),
   ],

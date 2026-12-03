@@ -1,0 +1,40 @@
+import { expect, it, vi } from 'vitest'
+import { applyImport, emptyLibrary, parseText } from './data'
+import { resolvePrintings } from './resolve'
+import { lookupPrintings, type CardInfo } from './scryfall'
+vi.mock('./scryfall', async importOriginal => ({ ...await importOriginal<typeof import('./scryfall')>(), lookupPrintings: vi.fn() }))
+const info: CardInfo = { id: '00000000-0000-0000-0000-000000000001', name: 'Example', set: 'ABC', collectorNumber: '1', finishes: ['nonfoil', 'foil'], setName: 'Example', type: 'Artifact', text: '', mana: '', faces: [], url: 'https://scryfall.com' }
+it('resolves exact identities across stock and decks without changing quantities, proxy flags or locations', async () => {
+  let library = applyImport(emptyLibrary(), parseText('2 Example (ABC) 1\n1 Missing (ABC) 2').cards, 'collection', '')
+  library = applyImport(library, parseText('// COMMANDER\n1 Example (ABC) 1').cards, 'deck', 'Example deck')
+  library.stock[0].proxy = true
+  vi.mocked(lookupPrintings).mockResolvedValue([info])
+  const result = await resolvePrintings(library, {}, new AbortController().signal, vi.fn())
+  expect(lookupPrintings).toHaveBeenLastCalledWith(expect.arrayContaining([expect.objectContaining({ name: 'Example' }), expect.objectContaining({ name: 'Missing' })]), expect.any(AbortSignal))
+  expect(result.library.stock[0]).toEqual({ ...library.stock[0], scryfallId: info.id })
+  expect(result.library.stock[1]).toEqual(library.stock[1])
+  expect(result.library.decks[0].cards[0].scryfallId).toBe(info.id)
+  expect(result.missing.map(p => p.name)).toEqual(['Missing'])
+  expect(library.stock[0].scryfallId).toBeNull()
+})
+it('uses cached exact metadata and does not substitute other printings or finishes', async () => {
+  vi.mocked(lookupPrintings).mockReset().mockResolvedValue([])
+  const library = applyImport(emptyLibrary(), parseText('1 Example (ABC) 1\n1 Example (ABC) 2 *F*').cards, 'collection', '')
+  const result = await resolvePrintings(library, { [info.id]: info }, new AbortController().signal, vi.fn())
+  expect(result.library.stock[0].scryfallId).toBe(info.id)
+  expect(result.library.stock[1].scryfallId).toBeNull()
+  expect(vi.mocked(lookupPrintings).mock.calls[0][0]).toHaveLength(1)
+})
+it('cancellation never produces a replacement library', async () => {
+  const controller = new AbortController(); controller.abort()
+  await expect(resolvePrintings(emptyLibrary(), {}, controller.signal, vi.fn())).rejects.toThrow()
+})
+it('batches at 75 identifiers and reports progress', async () => {
+  vi.mocked(lookupPrintings).mockReset().mockResolvedValue([])
+  const library = applyImport(emptyLibrary(), parseText(Array.from({ length: 76 }, (_, i) => `1 Example ${i} (ABC) ${i}`).join('\n')).cards, 'collection', '')
+  const progress = vi.fn()
+  const result = await resolvePrintings(library, {}, new AbortController().signal, progress)
+  expect(vi.mocked(lookupPrintings).mock.calls.map(call => call[0].length)).toEqual([75, 1])
+  expect(progress).toHaveBeenLastCalledWith(76, 76)
+  expect(result.missing).toHaveLength(76)
+})

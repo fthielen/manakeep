@@ -92,3 +92,21 @@ describe('backups', () => {
     expect(() => readBackup('{}')).toThrow()
   })
 })
+
+it('adds searched printings without mixing foil, proxies, or editions and removes only selected copies', async () => {
+  const { addCopies, removeCopies } = await import('./data')
+  const p = { name: 'Example', set: 'ABC', collectorNumber: '1', foil: false, scryfallId: '00000000-0000-0000-0000-000000000001' }
+  let library = addCopies(emptyLibrary(), p, 2, false)
+  library = addCopies(library, p, 1, false)
+  library = addCopies(library, p, 1, true)
+  library = addCopies(library, { ...p, foil: true }, 1, false)
+  library = addCopies(library, { ...p, scryfallId: '00000000-0000-0000-0000-000000000002', collectorNumber: '2' }, 1, false)
+  expect(library.stock).toHaveLength(4)
+  expect(library.stock[0].quantity).toBe(3)
+  const next = removeCopies(library, library.stock[0].id, 2)
+  expect(next.stock[0].quantity).toBe(1)
+  expect(removeCopies(next, next.stock[0].id, 1).stock).toHaveLength(3)
+  expect(() => removeCopies(library, library.stock[0].id, 4)).toThrow()
+  expect(() => addCopies(library, p, 0, false)).toThrow()
+  expect(() => addCopies(library, { ...p, scryfallId: null }, 1, false)).toThrow()
+})

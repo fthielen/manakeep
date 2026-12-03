@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { applyImport, countCards, emptyLibrary, importSignature, overview, parseText, readBackup, setProxy, writeBackup, type Library, type Overview, type Stock } from './data'
+import { addCopies, removeCopies, applyImport, countCards, emptyLibrary, importSignature, overview, parseText, readBackup, setProxy, writeBackup, type Library, type Overview, type Stock } from './data'
 import { loadLibrary, saveLibrary } from './storage'
+import { loadCatalog, saveCatalog } from './catalog'
+import { type CardInfo } from './scryfall'
+import { resolvePrintings } from './resolve'
+import CardImage from './CardImage'
+import SearchPanel from './SearchPanel'
 
 function download(text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
@@ -9,6 +14,15 @@ function download(text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10000)
 }
 export default function LibraryPanel({ active, onLists }: { active: string; onLists?: () => void }) {
+  const [catalog, setCatalog] = useState<Record<string, CardInfo>>({})
+  const [cacheWarning, setCacheWarning] = useState('')
+  const [filter, setFilter] = useState('')
+  const [resolving, setResolving] = useState(false)
+  const [progress, setProgress] = useState('')
+  const [missing, setMissing] = useState<string[]>([])
+  const [ownedFace, setOwnedFace] = useState(0)
+  const [confirmRemove, setConfirmRemove] = useState(false)
+  const resolveAbort = useRef<AbortController | null>(null)
   const [library, setLibrary] = useState<Library>(emptyLibrary)
   const [ready, setReady] = useState(false)
   const [storageError, setStorageError] = useState('')
@@ -32,7 +46,8 @@ export default function LibraryPanel({ active, onLists }: { active: string; onLi
   useEffect(() => {
     let mounted = true
     loadLibrary().then(data => { if (mounted) { setLibrary(data); setReady(true) } }).catch(e => { if (mounted) setStorageError(e.message) })
-    return () => { mounted = false }
+    loadCatalog().then(data => { if (mounted) setCatalog(current => ({ ...data, ...current })) }).catch(() => { if (mounted) setCacheWarning('Card cache unavailable. Your library is safe; artwork may need to be loaded again.') })
+    return () => { mounted = false; resolveAbort.current?.abort() }
   }, [])
   useEffect(() => { setSelected(null); setOpenDeck(null); setError(''); setNotice('') }, [active])
   useEffect(() => {
@@ -45,6 +60,28 @@ export default function LibraryPanel({ active, onLists }: { active: string; onLi
     try { setLibrary(await saveLibrary(next, library.revision)); setNotice(message); return true }
     catch (e) { setError(e instanceof Error ? e.message : 'Save failed.'); return false }
     finally { busyRef.current = false; setBusy(false) }
+  }
+  async function cacheCards(cards: CardInfo[]) {
+    setCatalog(previous => ({ ...previous, ...Object.fromEntries(cards.map(c => [c.id, c])) }))
+    try { await saveCatalog(cards); setCacheWarning('') }
+    catch (e) { setCacheWarning(e instanceof Error ? e.message : 'Card cache unavailable.') }
+  }
+  async function loadDetails() {
+    if (!ready || busyRef.current) return
+    busyRef.current = true; setBusy(true); setResolving(true); setError(''); setNotice(''); setMissing([])
+    resolveAbort.current = new AbortController()
+    const signal = resolveAbort.current.signal
+    setProgress('Looking up exact printings…')
+    try {
+      const result = await resolvePrintings(library, catalog, signal, (done, total) => setProgress(`Looked up ${done} of ${total} printings…`))
+      signal.throwIfAborted()
+      const saved = await saveLibrary(result.library, library.revision)
+      setLibrary(saved)
+      await cacheCards(result.found)
+      setMissing([...new Set(result.missing.map(p => `${p.name} (${p.set}) ${p.collectorNumber}${p.foil ? ' · Foil' : ''}`))])
+      setNotice('Card details saved. Quantities, locations and proxy settings are unchanged.')
+    } catch (e) { if (signal.aborted) setNotice('Lookup cancelled. Your library was not changed.'); else setError(e instanceof Error ? e.message : 'Could not load card details.') }
+    finally { busyRef.current = false; setBusy(false); setResolving(false); setProgress('') }
   }
   async function file(file: File | undefined, backup: boolean) {
     if (!file) return
@@ -62,23 +99,31 @@ export default function LibraryPanel({ active, onLists }: { active: string; onLi
   }
   const parsed = parseText(text)
   const duplicate = library.imports.includes(importSignature(parsed.cards, destination, deckName))
-  const cards = overview(library.stock, view)
+  const viewCards = overview(library.stock, view)
+  const cards = viewCards.filter(card => `${card.name} ${card.set} ${card.collectorNumber} ${catalog[card.scryfallId || '']?.type || ''}`.toLowerCase().includes(filter.toLowerCase().trim()))
   const deck = library.decks.find(d => d.id === openDeck)
-  if (!['Collection', 'Decks', 'Settings'].includes(active)) return null
+  if (!['Collection', 'Decks', 'Settings', 'Search'].includes(active)) return null
   return <div className="library-panel">
+    {cacheWarning && <p role="status" className="helper">{cacheWarning}</p>}
     {storageError && <p role="alert" className="error-message">{storageError}</p>}
     {error && <p role="alert" className="error-message">{error}</p>}
     {notice && <p role="status" className="notice">{notice}</p>}
     {!ready && <p role="status">{storageError ? 'Library unavailable. Reload to try again.' : 'Opening your library…'}</p>}
+    {['Collection', 'Settings'].includes(active) && <div className="resolve-controls"><button className="secondary" disabled={!ready || busy || (!library.stock.length && !library.decks.length)} onClick={() => void loadDetails()}>Load artwork &amp; details</button>{resolving && <button className="secondary" onClick={() => resolveAbort.current?.abort()}>Cancel lookup</button>}{progress && <p role="status">{progress}</p>}{missing.length > 0 && <details><summary>{missing.length} printings could not be matched exactly</summary><p className="helper">Kept as imported. Check set, collector number, name and foil. No editions were substituted.</p><ul>{missing.map(p => <li key={p}>{p}</li>)}</ul></details>}</div>}
+    {active === 'Search' && <SearchPanel disabled={!ready || busy} onCards={cards => { void cacheCards(cards) }} onAdd={async (card, quantity, foil, proxy) => {
+      try { return await commit(addCopies(library, { name: card.name, set: card.set, collectorNumber: card.collectorNumber, scryfallId: card.id, foil }, quantity, proxy), `Added ${quantity} ${proxy ? 'proxy' : 'real'} copies to your collection.`) }
+      catch (e) { setError(e instanceof Error ? e.message : 'Could not add copies.'); return false }
+    }} />}
     {active === 'Collection' && <>
-      <div className="collection-summary"><div className="value-ring"><strong>—</strong><span>{countCards(cards)} cards</span></div><small>Prices arrive in a later stage</small></div>
+      <div className="collection-summary"><div className="value-ring"><strong>—</strong><span>{countCards(viewCards)} cards</span></div><small>Prices arrive in a later stage</small></div>
       <div className="section-tabs"><span>Collection</span><button onClick={onLists}>Lists</button></div>
       <div className="overview-options" role="group" aria-label="Collection overview">{(['General collection', 'All collection', 'Including proxies'] as Overview[]).map(name => <button key={name} aria-pressed={view === name} onClick={() => setView(name)}>{name}</button>)}</div>
       <p className="helper">{view === 'General collection' ? 'Unassigned real copies.' : view === 'All collection' ? 'All real copies, including those in decks.' : 'All real and proxy copies, including those in decks. Proxies never count toward value.'}</p>
-      {!cards.length ? <div className="empty-state"><h2>No cards in this view</h2><p>Import your collection in Settings. Proxy copies appear under Including proxies.</p></div> : <div className="card-grid">{cards.map(card => <button className="mini-card" key={card.id} onClick={event => { opener.current = event.currentTarget; setSelected(card); changeProxy(card.proxy); setQuantity(card.quantity) }}><div className="card-thumbnail"><span>{card.name}</span>{card.proxy && <b className="proxy-badge">Proxy</b>}</div><strong>{card.quantity} × {card.name}</strong><small>{card.set} #{card.collectorNumber}{card.foil ? ' · Foil' : ''}</small><small>{card.deckId ? library.decks.find(d => d.id === card.deckId)?.name : 'General collection'}</small></button>)}</div>}
+      <label className="collection-filter">Search collection<input type="search" value={filter} onChange={e => setFilter(e.target.value)} placeholder="Name, set, number or type" /></label>
+      {!cards.length ? <div className="empty-state"><h2>No cards in this view</h2><p>Add cards from Search or import in Settings. Try clearing filters; proxies appear under Including proxies.</p></div> : <div className="card-grid">{cards.map(card => <button className="mini-card" key={card.id} onClick={event => { opener.current = event.currentTarget; setSelected(card); changeProxy(card.proxy); setQuantity(card.quantity); setConfirmRemove(false); setOwnedFace(0) }}><div className="card-thumbnail"><CardImage card={catalog[card.scryfallId || '']} name={card.name} />{card.proxy && <b className="proxy-badge">Proxy</b>}</div><strong>{card.quantity} × {card.name}</strong><small>{card.set} #{card.collectorNumber}{card.foil ? ' · Foil' : ''}</small><small>{!card.scryfallId && 'Unresolved · '}{card.deckId ? library.decks.find(d => d.id === card.deckId)?.name : 'General collection'}</small></button>)}</div>}
     </>}
     {active === 'Decks' && <>
-      {deck ? <><button className="secondary" onClick={() => setOpenDeck(null)}>← All decks</button><h2>{deck.name}</h2><p className="helper">Imported decklist · {countCards(deck.cards)} cards. This is a plan, not an ownership record. Assigning owned cards arrives in the deck stage.</p><ul className="deck-lines">{deck.cards.map((card, i) => <li key={i}><strong>{card.quantity} × {card.name}</strong><span>{card.set} #{card.collectorNumber}{card.foil ? ' · Foil' : ''}{card.commander ? ' · Commander' : ''}</span></li>)}</ul></> : <><p className="helper">Import decklists in Settings. They won’t add owned copies or remove cards from your collection.</p>{library.decks.length ? <div className="deck-grid">{library.decks.map((d, i) => <button key={d.id} className={`deck-tile tile-${i % 6}`} onClick={() => setOpenDeck(d.id)}><div className="deck-caption"><strong>{d.name}</strong><span>{countCards(d.cards)} cards · Decklist</span></div></button>)}</div> : <div className="empty-state"><h2>No decks yet</h2><p>Import a decklist in Settings to get started.</p></div>}</>}
+      {deck ? <><button className="secondary" onClick={() => setOpenDeck(null)}>← All decks</button><h2>{deck.name}</h2><p className="helper">Imported decklist · {countCards(deck.cards)} cards. This is a plan, not an ownership record. Assigning owned cards arrives in the deck stage.</p><ul className="deck-lines">{deck.cards.map((card, i) => <li key={i}><div className="deck-line-image"><CardImage card={catalog[card.scryfallId || '']} name={card.name} /></div><strong>{card.quantity} × {card.name}</strong><span>{card.set} #{card.collectorNumber}{card.foil ? ' · Foil' : ''}{card.commander ? ' · Commander' : ''}</span></li>)}</ul></> : <><p className="helper">Import decklists in Settings. They won’t add owned copies or remove cards from your collection.</p>{library.decks.length ? <div className="deck-grid">{library.decks.map((d, i) => <button key={d.id} className={`deck-tile tile-${i % 6}`} onClick={() => setOpenDeck(d.id)}><CardImage card={catalog[(d.cards.find(c => c.commander)?.scryfallId || d.cards[0]?.scryfallId) || '']} name={d.name} art /><div className="deck-caption"><strong>{d.name}</strong><span>{countCards(d.cards)} cards · Decklist</span></div></button>)}</div> : <div className="empty-state"><h2>No decks yet</h2><p>Import a decklist in Settings to get started.</p></div>}</>}
     </>}
     {active === 'Settings' && <section className="data-settings">
       <h2>Import cards</h2><p className="helper">Import your general collection or a decklist. Nothing is sent to GitHub. TXT copies default to real cards; change Proxy on a card afterwards.</p>
@@ -94,7 +139,7 @@ export default function LibraryPanel({ active, onLists }: { active: string; onLi
       {restore && <section className="import-review" aria-label="Restore review"><h3>Replace this device’s library?</h3><p>Current: {countCards(library.stock)} owned copies, {library.decks.length} decklists. Backup: {countCards(restore.stock)} owned copies (including {countCards(restore.stock.filter(c => c.proxy))} proxies), {restore.decks.length} decklists.</p><p>Export your current backup first. Restore replaces rather than merges.</p><button className="primary" disabled={busy || !ready} onClick={async () => { if (await commit(restore, 'Backup restored on this device.')) { setRestore(null); setSelected(null) } }}>Replace library with backup</button><button className="secondary" disabled={busy} onClick={() => setRestore(null)}>Cancel restore</button></section>}
     </section>}
     <dialog ref={detailRef} onCancel={e => { e.preventDefault(); if (!busy) setSelected(null) }} aria-labelledby="card-detail-title">
-      {selected && <><h2 id="card-detail-title">{selected.name}</h2><p>{selected.set} #{selected.collectorNumber}{selected.foil ? ' · Foil' : ''} · {selected.quantity} copies</p><label>Copies to change<input type="number" min="1" max={selected.quantity} value={quantity} disabled={busy} onChange={e => setQuantity(Number(e.target.value))} /></label><label className="proxy-toggle"><input type="checkbox" role="switch" checked={proxy} disabled={busy} onChange={e => changeProxy(e.target.checked)} />Proxy</label><p className="helper">Proxy copies appear only in Including proxies and never contribute to value. You can change some copies while keeping others real.</p>{error && <p role="alert" className="error-message">{error}</p>}<button className="primary" disabled={busy || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > selected.quantity} onClick={async () => { try { if (await commit(setProxy(library, selected.id, quantity, proxy), 'Card copies updated.')) setSelected(null) } catch (e) { setError(e instanceof Error ? e.message : 'Save failed.') } }}>Save card</button><button className="secondary" disabled={busy} onClick={() => { setSelected(null); setError('') }}>Close</button></>}
+      {selected && <><h2 id="card-detail-title">{selected.name}</h2><div className="detail-image"><CardImage card={catalog[selected.scryfallId || '']} name={selected.name} face={ownedFace} /></div>{(catalog[selected.scryfallId || '']?.faces.length || 0) > 1 && <button className="secondary" onClick={() => setOwnedFace((ownedFace + 1) % catalog[selected.scryfallId!].faces.length)}>Show other face</button>}{catalog[selected.scryfallId || ''] && <><p>{catalog[selected.scryfallId!].type}</p><p className="oracle-text">{catalog[selected.scryfallId!].text}</p></>}<p>{selected.set} #{selected.collectorNumber}{selected.foil ? ' · Foil' : ''} · {selected.quantity} copies</p><label>Copies to change<input type="number" min="1" max={selected.quantity} value={quantity} disabled={busy} onChange={e => { setQuantity(Number(e.target.value)); setConfirmRemove(false) }} /></label><label className="proxy-toggle"><input type="checkbox" role="switch" checked={proxy} disabled={busy} onChange={e => changeProxy(e.target.checked)} />Proxy</label><p className="helper">Proxy copies appear only in Including proxies and never contribute to value. You can change some copies while keeping others real.</p>{error && <p role="alert" className="error-message">{error}</p>}<button className="primary" disabled={busy || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > selected.quantity} onClick={async () => { try { if (await commit(setProxy(library, selected.id, quantity, proxy), 'Card copies updated.')) setSelected(null) } catch (e) { setError(e instanceof Error ? e.message : 'Save failed.') } }}>Save card</button><button className="secondary" disabled={busy || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > selected.quantity} onClick={() => setConfirmRemove(true)}>Remove copies…</button>{confirmRemove && <div className="remove-review"><p>Remove {quantity} owned copies from your library? This does not change imported decklists.</p><button className="primary" disabled={busy} onClick={async () => { try { if (await commit(removeCopies(library, selected.id, quantity), 'Copies removed from your collection.')) setSelected(null) } catch (e) { setError(e instanceof Error ? e.message : 'Could not remove copies.') } }}>Confirm removal</button><button className="secondary" disabled={busy} onClick={() => setConfirmRemove(false)}>Keep copies</button></div>}<button className="secondary" disabled={busy} onClick={() => { setSelected(null); setError('') }}>Close</button></>}
     </dialog>
   </div>
 }

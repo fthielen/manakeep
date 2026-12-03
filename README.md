@@ -2,11 +2,11 @@
 
 A personal, local-first Magic: The Gathering collection and deck PWA. One user, no accounts. App code is public; collection data and credentials must never be committed here.
 
-## Current stage: 1 — Local library, TXT import and backups
+## Current stage: 2 — Scryfall search and collection
 
-Stage 0 and the simplified Stage 1 are complete. Built: React + TypeScript + Vite PWA, offline shell, responsive five-tab layout, IndexedDB library, reviewed TXT imports, proxy copies and JSON backup export/restore. GitHub sync and credentials were deferred by agreement. Scryfall search, artwork, prices, deck assignment and editing remain later stages.
+Stages 0, 1 and 2 are complete. Built: the PWA shell, IndexedDB library, reviewed TXT imports, proxy copies, JSON backups, Scryfall printing search, artwork and card details, exact import resolution, and adding/removing owned copies. GitHub sync and credentials were deferred by agreement. Prices, deck assignment, deck editing and list management remain later stages.
 
-The visual reference is the user's iPhone ManaBox screenshots: near-black surfaces, mint selected states, pill search bars, a two-column mobile deck grid and three-column card thumbnails. Imported decklists now populate the deck grid. Card thumbnails use text placeholders until artwork arrives in Stage 2. Personal screenshot content and collection exports must not be copied into this public repository.
+The visual reference is the user's iPhone ManaBox screenshots: near-black surfaces, mint selected states, pill search bars, a two-column mobile deck grid and three-column card thumbnails. Imported decklists now populate the deck grid. Card thumbnails display Scryfall artwork after search or exact lookup; unresolved or unavailable images retain text placeholders. Personal screenshot content and collection exports must not be copied into this public repository.
 
 ### Stage 1 workflow
 
@@ -29,9 +29,20 @@ Assigned-copy filtering is supported by the data model; assigning copies in the 
 
 The library is stored in this origin's IndexedDB, on this device and browser only. Clearing website data can erase it; Safari and a Home Screen install may have separate storage. Export a backup before switching browsers, installing, resetting, or moving devices. No collection data is sent to GitHub and no token is required. Failed storage writes leave the previous transaction intact. A revision check prevents another open tab from silently overwriting newer changes; reload when prompted.
 
-The versioned model retains exact set/collector-number/foil identifiers and a nullable Scryfall ID. Stage 2 will resolve printings to Scryfall IDs without guessing editions. Backup validation checks schema, quantities, unique IDs and deck references. Backups preserve proxy flags, locations, commander designations, imported decklists and repeat-import history; unknown credential and price fields are discarded.
+The versioned model retains exact set/collector-number/foil identifiers and a nullable Scryfall ID. Stage 2 resolves exact printings to Scryfall IDs without guessing editions. Version 1 backups remain compatible. Backup validation checks schema, quantities, unique IDs and deck references. Backups preserve proxy flags, locations, commander designations, imported decklists and repeat-import history; unknown credential and price fields are discarded.
 
 The working name is **ManaKeep**. Other name ideas: Folio, Manafolio, Cardkeep.
+
+## Stage 2 workflow
+
+- **Search:** enter a card name or Scryfall query, then submit. Results show individual English printings with set and collector number. Use **Load more printings** for additional pages. Open a printing to read its rules and view its image; double-faced printings have **Show other face**. Select quantity, Nonfoil/Foil and Proxy before **Add to collection**. Supported finishes are offered by the printing; etched-only printings cannot be added as regular foil.
+- **Collection:** filter the current overview by name, set, collector number or cached type. Open a card for details, Proxy changes or removal. Removal uses the selected number of copies and a separate confirmation; imported decklists remain unchanged. Identical unassigned copies added from search combine only when printing, finish and proxy status match.
+- **Imported cards:** use **Load artwork & details** in Collection or Settings. Exact set/collector numbers are looked up in batches of at most 75 with one shared request queue (at least 110 ms between API requests). A match also requires a matching card/front-face name, supported finish, and any already-recorded Scryfall ID. Unmatched entries are listed and kept as imported. No quantities, proxy flags, locations, or printings are silently replaced. Lookup can be cancelled; a failed/cancelled lookup leaves the library unchanged.
+- **Deck artwork:** imported deck tiles use the commander's art when available, otherwise the first card. Decklist rows display printing thumbnails after lookup. This is display only; assigning physical cards still comes later.
+
+Search requires a connection. Local collection filtering, saved quantities/proxies, and previously cached details work offline. Metadata is kept in a separate disposable IndexedDB cache; prices and full API responses are discarded. The production service worker caches viewed Scryfall images (up to 300 for 30 days), with a text fallback if an image is unavailable. Artwork that has not been viewed or has been evicted is not guaranteed offline. JSON backups preserve Scryfall IDs but exclude metadata, artwork, and prices; use lookup again after restoring on a new device. Storage/cache failures and stale-tab writes are reported instead of pretending a save succeeded.
+
+Scryfall receives submitted search queries and set/collector identifiers during lookup. Owned quantities, proxy flags, deck names and backups are not sent. No API key, account or GitHub token is required. Search queries are restricted to English printings for this stage. No prices or collection valuation are displayed yet; proxies remain excluded from the value helper.
 
 ## Run locally
 
@@ -99,27 +110,52 @@ Use a small disposable export, not the only copy of your collection. Keep backup
 
 Automated logic/storage/UI tests run with `npm test`. Production-browser checks additionally cover actual IndexedDB persistence, proxy splitting/badges, duplicate blocking, decklist isolation, backup download/restore/cancel, malformed backups, phone/laptop overflow and offline reload. Physical iPhone installation, Files interactions and safe areas still require the manual checks above.
 
+## Stage 2 manual verification
+
+### iPhone
+
+- In Search, find a card with several printings. Open one and check its artwork, set and collector number. Set quantity and finish, enable Proxy, and add. Verify it appears with a Proxy badge only in Including proxies. Add real copies and verify General/All show only those.
+- Search for a double-faced card and use Show other face. Verify the dialog scrolls, quantity inputs remain usable with the keyboard, and Close returns focus. Inspect the notch and home indicator in Safari and the Home Screen app.
+- Import a small TXT export, then Load artwork & details. Verify exact printing images appear. Try an intentionally nonexistent set/number; it must stay unresolved, with quantities unchanged. Check the unmatched list and Cancel lookup during a longer lookup.
+- Filter Collection by set/name. Open a card and remove only one selected copy after confirming; check totals. Export a backup to Files and restore it; IDs and proxies must survive.
+- After viewing collection images online, relaunch offline. Check saved details, local filtering, proxy edits, and cached artwork. Try Search offline: it should report a connection error without changing the library.
+
+### Laptop
+
+- Repeat printing/finish/quantity/proxy additions. Add the same printing twice and verify matching real copies combine while foil and proxy copies stay separate. Check the Scryfall details link.
+- Use a broad query and Load more printings. Submit a different search while the first is running; old results must not replace the new query. Try no matches and invalid syntax, then retry a valid query.
+- Use keyboard navigation to open details, flip a double-faced printing, add or cancel, filter collection, and confirm/cancel removal. Resize to phone width and check thumbnails, dialogs and search controls for overflow.
+- Resolve imported cards and decklists. Check commander tile art, exact set/number matching, preserved quantities and proxy flags, and unchanged deck ownership. Retry lookup offline; no library changes should be committed.
+- Export a backup, restore in another browser profile, then load details again. Check Stage 1 stale-tab protection still blocks an outdated tab from overwriting newer additions.
+
+Automated Stage 2 tests cover normalized metadata, exact matching, batching/cancellation, finish and proxy separation, quantity removal, search errors/rate limits, pagination and stale-result handling. Production-browser checks use live public Scryfall examples through the environment’s TLS-verified proxy transport and verify search, exact import lookup, real images, adding proxies, local filtering, saved IDs, offline cached details/artwork and phone/laptop overflow. The cloud Chromium trust store does not trust the environment proxy certificate; it was left unchanged. These checks forward live Scryfall responses through the existing verified proxy rather than disabling TLS checks. Direct HTTPS in physical iPhone Safari, Files interactions and safe areas remain manual checks.
+
 ## Stage boundaries
 
 Stop after each stage, commit it separately, provide manual checks, and wait for confirmation before starting the next.
 
 0. Scaffold (complete).
 1. Local data model, IndexedDB, reviewed TXT imports, proxy tracking and backups (complete; simplified by agreement).
-2. Scryfall search and collection.
+2. Scryfall search, exact printing resolution, artwork and collection additions/removal (complete).
 3. Owned and unowned lists.
 4. Additional CSV and text import/export options (initial TXT import is in Stage 1).
 5. Deck editor and owned/missing cards.
 6. Deck stats, legality and current official Commander bracket rules.
 7. Price cache, offline and performance polish.
 
-Write logic tests alongside each stage. Prices belong in a device cache, never the private data JSON. Resolve printings to Scryfall IDs in Stage 2. Private GitHub sync, conflict handling and token setup are deferred until separately requested. Never put tokens in this repository or GitHub Actions.
+Write logic tests alongside each stage. Prices belong in a device cache, never the private data JSON. Resolved printings use Scryfall IDs; retain unresolved import identifiers without substituting editions. Private GitHub sync, conflict handling and token setup are deferred until separately requested. Never put tokens in this repository or GitHub Actions.
 
 ## Project map
 
 - `src/App.tsx`: accessible navigation.
 - `src/LibraryPanel.tsx`: imports, collection overviews, proxy dialog, decklists and backups.
 - `src/data.ts`: versioned model, TXT parser, proxy/view/value rules and backup validation.
-- `src/storage.ts`: IndexedDB transactions and revision protection.
+- `src/storage.ts`: IndexedDB library transactions and revision protection.
+- `src/scryfall.ts`: normalized API client, request queue and exact printing matching.
+- `src/resolve.ts`: batched import resolution without ownership changes.
+- `src/SearchPanel.tsx`, `src/CardImage.tsx`: printing search, details, additions and artwork fallbacks.
+- `src/catalog.ts`: disposable card metadata cache.
+- `src/scryfall.test.ts`, `src/resolve.test.ts`, `src/SearchPanel.test.tsx`: Stage 2 tests.
 - `src/data.test.ts`, `src/storage.test.ts`, `src/LibraryPanel.test.tsx`: Stage 1 tests using synthetic data.
 - `src/styles.css`: responsive layout and iPhone safe areas.
 - `vite.config.ts`: Pages base path, manifest and precached shell.
@@ -131,6 +167,6 @@ Write logic tests alongside each stage. Prices belong in a device cache, never t
 
 ManaKeep is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
 
-Card data and images in later stages will be provided by Scryfall. ManaKeep is not affiliated with Scryfall or ManaBox.
+Card data and images are provided by [Scryfall](https://scryfall.com). ManaKeep is not affiliated with Scryfall or ManaBox.
 
 Build dependency note: npm overrides pin patched `glob` and `minimatch` releases used by Workbox. Reassess these overrides when updating `vite-plugin-pwa`; the Stage 0 build and precache generation are verified with them.

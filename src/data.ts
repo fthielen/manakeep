@@ -119,3 +119,20 @@ export function writeBackup(library: Library) {
   if (new TextEncoder().encode(text).byteLength > 20000000) throw Error('Library exceeds the 20 MB backup limit. No changes were saved.')
   return text
 }
+
+export function addCopies(library: Library, printing: Printing, quantity: number, proxy: boolean): Library {
+  if (!printing.scryfallId || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100000) throw Error('Choose a printing and a valid quantity.')
+  const next = structuredClone(library)
+  const existing = next.stock.find(c => c.deckId === null && c.proxy === proxy && c.foil === printing.foil && (c.scryfallId ? c.scryfallId === printing.scryfallId : printingKey(c) === printingKey(printing)))
+  if (existing) { existing.quantity += quantity; existing.scryfallId = printing.scryfallId }
+  else next.stock.push({ ...printing, id: crypto.randomUUID(), quantity, proxy, deckId: null })
+  return validateLibrary(next)
+}
+
+export function removeCopies(library: Library, id: string, quantity: number): Library {
+  const next = structuredClone(library), card = next.stock.find(c => c.id === id)
+  if (!card || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > card.quantity) throw Error('Choose a valid number of copies to remove.')
+  card.quantity -= quantity
+  next.stock = next.stock.filter(c => c.quantity > 0)
+  return next
+}
