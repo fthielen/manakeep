@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import App from './App'
 
@@ -12,7 +12,7 @@ describe('Stage 0 shell', () => {
   it('switches destinations and marks only the active one', () => {
     render(<App />)
     for (const name of ['Collection', 'Lists', 'Search', 'Settings', 'Decks']) {
-      fireEvent.click(screen.getByRole('button', { name }))
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name }))
       expect(screen.getByRole('heading', { name, level: 1 })).toBeVisible()
       expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1)
     }

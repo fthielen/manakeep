@@ -6,7 +6,7 @@ A personal, local-first Magic: The Gathering collection and deck PWA. One user, 
 
 Built: React + TypeScript + Vite, installable PWA manifest and original icons, offline app shell, responsive five-tab layout, Vitest, and GitHub Actions deployment. Tabs are intentionally empty. Data storage, credentials, sync, search and deck editing are not implemented yet.
 
-The Stage 0 visual shell follows [ManaBox’s official screenshots](https://manabox.app/): charcoal surfaces, amber selected states, compact section tabs and search rows, and icon navigation. ManaKeep retains its own name and five planned destinations. Search fields are disabled until Stage 2; no sample collection or deck data is shown. Future populated deck and binder views should continue this visual direction.
+The Stage 0 visual reference is the user's iPhone ManaBox screenshots: near-black surfaces, mint selected states, pill search bars, a two-column mobile deck grid, and Collection/Lists sections with a summary ring. The deck grid is explicitly labeled as an illustrative layout preview, using abstract CSS artwork rather than saved decks. The empty collection shows zero cards and no invented price. The five planned ManaKeep destinations remain; Home, Scan and Explore functionality are outside the current stage. Search is disabled until Stage 2. Later stages should retain this visual direction for real card artwork, binder rows and three-column card grids. Personal screenshot content must not be copied into this public repository.
 
 The working name is **ManaKeep**. Other name ideas: Folio, Manafolio, Cardkeep.
 
@@ -38,7 +38,7 @@ The Vite base, manifest ID, scope and start URL use `/manakeep/`. Update them to
 ### iPhone
 
 - Open the Pages URL in Safari. Confirm Decks opens first, with readable text and no horizontal scrolling.
-- Confirm charcoal surfaces, amber selected icons, compact section tabs, and a search row with no working search yet.
+- Confirm near-black surfaces, mint selected icons, compact section tabs, and a search row with no working search yet.
 - Tap all five bottom tabs. Check the selected tab and heading change, and the tab bar clears the home indicator.
 - In Safari choose **Share → Add to Home Screen** (enable **Open as Web App** if offered). Confirm the ManaKeep icon and name.
 - Launch from the home screen. Confirm the app opens standalone and content clears the notch.
@@ -47,7 +47,7 @@ The Vite base, manifest ID, scope and start URL use `/manakeep/`. Update them to
 ### Laptop
 
 - Open the Pages URL. Confirm the navigation appears in a left sidebar and all five tabs work.
-- Confirm the compact charcoal and amber layout matches the mobile visual style.
+- Confirm the compact near-black and mint layout matches the mobile visual style.
 - Narrow the browser to phone width. Confirm navigation moves to the bottom without overlap or sideways scrolling.
 - Use Tab and Enter to navigate. Confirm visible keyboard focus and the selected destination.
 - After the service worker has installed, reload while offline. Confirm the shell still loads. In developer tools, inspect the manifest and verify the icons, start URL and scope use `/manakeep/`.
