@@ -1,0 +1,26 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import App from './App'
+
+describe('Stage 0 shell', () => {
+  it('starts on Decks and exposes all five destinations', () => {
+    render(<App />)
+    expect(screen.getByRole('heading', { name: 'Decks', level: 1 })).toBeVisible()
+    expect(screen.getAllByRole('button')).toHaveLength(5)
+    expect(screen.getByRole('button', { name: 'Decks' })).toHaveAttribute('aria-current', 'page')
+  })
+  it('switches destinations and marks only the active one', () => {
+    render(<App />)
+    for (const name of ['Collection', 'Lists', 'Search', 'Settings', 'Decks']) {
+      fireEvent.click(screen.getByRole('button', { name }))
+      expect(screen.getByRole('heading', { name, level: 1 })).toBeVisible()
+      expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1)
+    }
+  })
+  it('provides installation instructions and attribution in Settings', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(screen.getByRole('heading', { name: 'Install ManaKeep' })).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Scryfall' })).toHaveAttribute('href', 'https://scryfall.com')
+  })
+})
