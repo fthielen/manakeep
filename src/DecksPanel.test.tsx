@@ -32,3 +32,17 @@ it('reviews exact available copies, edits commander role without touching owners
   fireEvent.click(screen.getByRole('button', { name: 'Keep deck' }))
   expect(screen.queryByRole('button', { name: 'Confirm delete deck' })).not.toBeInTheDocument()
 })
+it('puts imports, bound copies and settings before the first planned card and shares deck import controls', () => {
+  const lib = createDeck(emptyLibrary(),'Example deck')
+  lib.decks[0].cards.push({name:'First Planned Card',set:'ABC',collectorNumber:'1',foil:false,scryfallId:null,quantity:100,commander:false})
+  const { container } = render(<DecksPanel library={lib} disabled={false} detailsFor={()=>undefined} onChange={vi.fn()} onFindCards={vi.fn()} onOpenStock={vi.fn()} />)
+  expect(screen.getByText('Bracket — · incomplete data')).toBeVisible()
+  fireEvent.click(screen.getByRole('button',{name:/Example deck.*100 planned/}))
+  const rows = container.querySelector('.deck-lines')!
+  for(const name of ['Import decklist into this deck','Bound physical copies (0)','Deck settings']) {
+    expect(screen.getByText(name).compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  }
+  fireEvent.click(screen.getByText('Import decklist into this deck'))
+  expect(screen.getByLabelText('Choose TXT or CSV file')).toBeVisible()
+  expect(screen.queryByRole('heading',{name:'Export cards'})).not.toBeInTheDocument()
+})

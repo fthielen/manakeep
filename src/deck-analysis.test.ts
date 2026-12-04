@@ -120,3 +120,12 @@ describe('bracket discussion rather than automatic power rating', () => {
     expect(bracketCheck(4, 0, 0, { ...answers, speed: '4' }).issues).toHaveLength(1)
   })
 })
+it('estimates an overview range from known Game Changers without inventing a rating for incomplete data', async () => {
+  const { estimateBracket } = await import('./deck-analysis')
+  const c = card('Example Changer'); c.rules!.gameChanger = true
+  const deck: Deck = {id:'a',name:'Example',cards:[line(c,4)]}
+  expect(estimateBracket(deck,()=>c,now).label).toBe('Estimated bracket 4–5')
+  expect(estimateBracket(deck,()=>undefined,now).label).toContain('incomplete data')
+  c.rules!.fetchedAt = '2020-01-01'
+  expect(estimateBracket(deck,()=>c,now).unknown).toBe(4)
+})

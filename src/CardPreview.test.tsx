@@ -33,3 +33,22 @@ it('locks navigation and dismissal during a save, restores focus and body scroll
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   expect(document.body.style.overflow).toBe('')
 })
+it('tracks native touch movement before release, supports neighbor-origin swipes, and snaps cancelled gestures back', () => {
+  const select = vi.fn(), close = vi.fn()
+  const { container } = render(<CardPreview items={items} selectedKey="a" onSelect={select} onClose={close}><p>Actions</p></CardPreview>)
+  const stage = container.querySelector('.preview-stage')!, track = container.querySelector('.preview-track')! as HTMLElement
+  const focus = container.querySelector('.preview-focus')!
+  fireEvent.touchStart(focus, { touches: [{ identifier: 7, clientX: 220, clientY: 200 }] })
+  fireEvent.touchMove(stage, { touches: [{ identifier: 7, clientX: 140, clientY: 202 }] })
+  expect(track.style.transform).toBe('translate3d(-80px,0,0)')
+  expect(select).not.toHaveBeenCalled()
+  fireEvent.touchEnd(stage, { changedTouches: [{ identifier: 7, clientX: 140, clientY: 202 }] })
+  expect(select).toHaveBeenLastCalledWith('b')
+  fireEvent.click(stage)
+  expect(close).not.toHaveBeenCalled()
+  fireEvent.touchStart(screen.getByRole('button', { name: 'Next card' }), { touches: [{ identifier: 8, clientX: 280, clientY: 200 }] })
+  fireEvent.touchMove(stage, { touches: [{ identifier: 8, clientX: 210, clientY: 200 }] })
+  fireEvent.touchCancel(stage)
+  expect(track.style.transform).toBe('')
+  expect(select).toHaveBeenCalledTimes(1)
+})

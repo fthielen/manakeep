@@ -151,3 +151,18 @@ it('rejects proxy metadata in CSV plan-only rows instead of stripping it',()=>{
  expect(parsed.errors.join()).toContain('cannot preserve proxy')
  expect(()=>applyTransfer(emptyLibrary(),parsed)).toThrow()
 })
+it('imports into an existing deck plan without duplicating the deck or changing bound copies', () => {
+  const library = emptyLibrary()
+  library.decks.push({id:'deck',name:'Existing',cards:[]},{id:'other',name:'Other',cards:[]})
+  const text = '// COMMANDER\n1 Example Leader (ABC) 1\n\n2 Example Card (ABC) 2'
+  const draft = prepareImport(text,'txt',{kind:'deck',id:'deck',name:'Existing'},library)
+  expect(draft.errors).toEqual([])
+  const result = applyTransfer(library,draft)
+  expect(result.decks).toHaveLength(2)
+  expect(result.decks[0].cards).toEqual(expect.arrayContaining([expect.objectContaining({quantity:1,commander:true}),expect.objectContaining({quantity:2,commander:false})]))
+  expect(result.stock).toEqual(library.stock)
+  expect(() => applyTransfer(result,draft)).toThrow('already been imported')
+  const other = prepareImport(text,'txt',{kind:'deck',id:'other',name:'Other'},result)
+  expect(applyTransfer(result,other).decks[1].cards).toHaveLength(2)
+  expect(prepareImport(text,'txt',{kind:'deck',id:'missing',name:'Missing'},library).errors.join(' ')).toContain('no longer exists')
+})

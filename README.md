@@ -147,6 +147,15 @@ The library schema stays version 2; JSON backups and CSV/TXT exports contain no 
 
 Automated tests use synthetic cards, with browser checks for phone/laptop layouts, refresh/failure/offline behavior and data privacy. Physical Safari touch animation and accessibility preferences still need the device checklist.
 
+## Deck workflow and swipe corrections
+
+- **Decks → Create or import deck** offers the same reviewed TXT/CSV importer as Settings. Enter a name to create an empty deck, or upload/paste a decklist. **Deck destination** can select a new deck or an existing plan on either page. The per-deck **Import decklist into this deck** control targets that deck directly. Existing-plan imports append requirements; they never create a second deck, establish ownership, replace the existing plan, or alter bound stock. Exact repeats into the same destination are blocked. To replace a plan, explicitly edit/remove its entries first; export a JSON backup before large changes.
+- Import, **Bound physical copies**, **Deck settings** and stats controls appear above the planned card list. No need to traverse a 100-card list to reach them.
+- Deck tiles show an **estimated bracket range** from fresh cached Game Changer flags. Zero implies a lower bound of 1, one–three implies 3, and four or more implies 4. The upper bound stays 5 because combos, speed and intent may warrant a higher bracket. Empty decks and missing/outdated data get explicit labels. These ranges describe standard expectations; discuss thematic exceptions with the group and review the full bracket guide before choosing a bracket.
+- Artwork gestures use native non-passive touch handling, including swipes that begin on neighboring cards. Browser panning and native image dragging are disabled only on the artwork stage; the action sheet still scrolls. Pointer input handles mouse/pen. Interrupted drags preserve the visible transform, cancelled/short drags return to center, and reduced-motion preferences skip settling animation.
+
+Verification: upload a small TXT into a newly created empty deck, confirm the deck count stays one and its plan fills. Import a different file into that same deck from Settings and check it appends without changing ownership. Check repeat blocking and malformed-file rejection. On iPhone, slowly drag from the main card and from a neighbor, test short/cancelled drags and edges, then check background dismissal and action-sheet scrolling. On laptop, repeat mouse/keyboard navigation and confirm top controls precede all card rows. Physical iPhone Safari gestures remain a manual check.
+
 ## Run locally
 
 Use Node.js 24 or newer.

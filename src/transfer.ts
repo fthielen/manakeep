@@ -4,7 +4,7 @@ export const MAX_TRANSFER_BYTES = 2000000
 export type TransferKind = 'general' | 'owned' | 'unowned' | 'deck' | 'decklist'
 export interface TransferRow extends Printing { quantity: number; proxy: boolean; commander: boolean; kind: TransferKind; group: string; groupKey: string; targetId?: string }
 export interface ImportDraft { format: 'txt' | 'csv'; rows: TransferRow[]; errors: string[]; warnings: string[] }
-export type ImportTarget = { kind: 'locations' } | { kind: 'deck'; name: string } | { kind: 'list'; id: string }
+export type ImportTarget = { kind: 'locations' } | { kind: 'deck'; name: string; id?: string } | { kind: 'list'; id: string }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const headerKey = (s: string) => s.trim().toLowerCase().replace(/[\s_/-]+/g, '')
 const aliases: Record<string, string> = {
@@ -108,9 +108,11 @@ export function prepareImport(text: string, format: 'auto' | 'txt' | 'csv', targ
     return { format:'txt' as const, errors:p.errors, warnings:['TXT does not contain proxy flags, Scryfall IDs or binder locations. Copies default to real cards.'], rows:p.cards.map(c => ({ ...c, proxy:false, kind:'general' as const, group:'', groupKey:'' })) }
   })()
   if (target.kind === 'deck') {
+    const deck = target.id ? library.decks.find(d => d.id === target.id) : undefined
+    if (target.id && !deck) parsed.errors.push('The selected deck no longer exists.')
     if (!target.name.trim() || target.name.trim().length > 300) parsed.errors.push('Enter a deck name (1–300 characters).')
     if (actual === 'csv') parsed.warnings.push('Decklist target saves a plan only; CSV ownership and binder locations will not be imported.')
-    parsed.rows = parsed.rows.map(r => ({ ...r, kind:'decklist', group:target.name.trim(), groupKey:target.name.trim() }))
+    parsed.rows = parsed.rows.map(r => ({ ...r, kind:'decklist', group:deck?.name || target.name.trim(), groupKey:target.id || target.name.trim(), ...(target.id ? { targetId: target.id } : {}) }))
   } else if (target.kind === 'list') {
     const list = library.lists.find(l => l.id === target.id)
     if (!list) parsed.errors.push('The selected list no longer exists.')
@@ -149,7 +151,7 @@ export function prepareImport(text: string, format: 'auto' | 'txt' | 'csv', targ
 export function transferSignature(draft: ImportDraft) {
   // Retain repeat protection for earlier TXT imports, including the same cards in a plain CSV.
   if (draft.rows.every(r => r.kind === 'general' && !r.proxy && !r.commander && !r.scryfallId)) return importSignature(draft.rows.map(r => ({ ...r, commander:false })), 'collection', '')
-  if (draft.rows.length && draft.rows.every(r => r.kind === 'decklist' && !r.proxy && !r.scryfallId && r.group === draft.rows[0].group)) return importSignature(draft.rows, 'deck', draft.rows[0].group)
+  if (draft.rows.length && draft.rows.every(r => r.kind === 'decklist' && !r.targetId && !r.proxy && !r.scryfallId && r.group === draft.rows[0].group)) return importSignature(draft.rows, 'deck', draft.rows[0].group)
   return 'transfer:' + JSON.stringify(draft.rows.map(r => [r.kind,r.groupKey,r.group,r.targetId || '',printingKey(r),r.scryfallId,r.proxy,r.commander,r.quantity]).sort((a,b) => JSON.stringify(a).localeCompare(JSON.stringify(b))))
 }
 export function applyTransfer(library: Library, draft: ImportDraft): Library {
@@ -160,6 +162,10 @@ export function applyTransfer(library: Library, draft: ImportDraft): Library {
   const groupId = (row: TransferRow) => {
     if (row.kind === 'general') return null
     if (row.targetId) {
+      if (row.kind === 'decklist') {
+        if (!next.decks.some(d => d.id === row.targetId)) throw Error('The selected deck no longer exists.')
+        return row.targetId
+      }
       if (!next.lists.some(l => l.id === row.targetId && l.kind === row.kind)) throw Error('The selected list no longer exists or changed type.')
       return row.targetId
     }

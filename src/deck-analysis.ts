@@ -122,3 +122,15 @@ export function bracketCheck(bracket: number, gameChangers: number, unknown: num
   if (answers.intent !== 'yes') pending.push(`Confirm ${bracketNames[bracket - 1]} matches your deck’s intent.`)
   return { issues, pending }
 }
+
+// A lower bound, not a power score: speed, intent and combos may require a higher bracket.
+export function estimateBracket(deck: Deck, details: (p: Printing) => CardInfo | undefined, now = Date.now()) {
+  let changers = 0, unknown = 0
+  for (const line of deck.cards) {
+    const rules = details(line)?.rules
+    if (!rules || rules.gameChanger === null || !Number.isFinite(Date.parse(rules.fetchedAt)) || now - Date.parse(rules.fetchedAt) > 7 * 86400000) { unknown += line.quantity; continue }
+    if (rules.gameChanger) changers += line.quantity
+  }
+  const minimum = changers > 3 ? 4 : changers ? 3 : 1
+  return { minimum, unknown, label: !deck.cards.length ? 'Bracket — empty deck' : unknown ? `Bracket ${minimum === 1 ? '—' : `${minimum}+`} · incomplete data` : `Estimated bracket ${minimum}–5` }
+}
