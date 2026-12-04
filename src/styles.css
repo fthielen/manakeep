@@ -28,3 +28,8 @@ dialog.card-preview::backdrop{background:rgba(0,0,0,.68)}
 .preview-focus{pointer-events:auto}.preview-focus .image-placeholder{height:100%;display:grid;place-items:center;padding:20px;text-align:center}
 @media(min-width:761px){.preview-neighbor{display:grid;place-items:center;bottom:24px;width:48px;height:48px;aspect-ratio:auto;border-radius:50%;border:1px solid #6f837a;background:#202c26}.preview-neighbor img,.preview-neighbor .image-placeholder{display:none}.preview-neighbor.previous{right:calc(50% + 10px)}.preview-neighbor.next{left:calc(50% + 10px)}.preview-neighbor.previous::after{content:'‹';font-size:32px;color:#c9e8dd}.preview-neighbor.next::after{content:'›';font-size:32px;color:#c9e8dd}}
 .stock-edit-row{display:flex;align-items:center;gap:18px}.stock-edit-row>label:first-child{flex:1;min-width:0}.stock-edit-row>label.proxy-toggle{padding-top:20px;flex-shrink:0}.stock-edit-row input[type=number]{min-height:40px;padding:8px}.preview-sheet .deck-binding{border-top:1px solid #303b35;margin-top:8px;padding-top:4px}
+/* Drag tracks the finger; release settles through a GPU transform. */
+.preview-track{position:relative;display:flex;align-items:flex-end;justify-content:center;width:100%;height:100%;will-change:transform}
+@media(max-width:760px){.preview-track .preview-neighbor{height:100%;max-height:590px;bottom:0}.preview-track .preview-neighbor.previous{right:calc(88% + 20px)}.preview-track .preview-neighbor.next{left:calc(88% + 20px)}}
+@media(min-width:761px){.preview-track{align-items:center}}
+@media(prefers-reduced-motion:reduce){.preview-track{will-change:auto}}
