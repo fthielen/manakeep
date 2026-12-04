@@ -6,6 +6,7 @@ import type { CardInfo } from './scryfall'
 import CardImage from './CardImage'
 import CardPreview from './CardPreview'
 import DeckAnalysis from './DeckAnalysis'
+import DeckAcquisition from './DeckAcquisition'
 import ImportExportPanel from './ImportExportPanel'
 import { estimateBracket } from './deck-analysis'
 import { groupedDeck, type DeckSort } from './deck-view'
@@ -78,6 +79,7 @@ export default function DecksPanel({ library, disabled, detailsFor, onChange, on
       <p>{countCards(deck.cards)} planned · {coverage.reduce((n, c) => n + c.real, 0)} real bound · {coverage.reduce((n, c) => n + c.proxy, 0)} proxy bound · {coverage.reduce((n, c) => n + c.missing, 0)} unfilled</p>
       {priceBook && <><ValueDisplay label="Bound real value (including surplus)" value={stockValue(bound,priceBook)} book={priceBook} /><button className="secondary" disabled={disabled} onClick={()=>onRefreshPrices?.(deck.id)}>Refresh deck prices</button></>}
       <button className="primary" disabled={disabled} onClick={() => onFindCards(deck.id)}>Find cards for this deck</button>
+      <DeckAcquisition key={deck.id} library={library} deck={deck} disabled={disabled} onChange={onChange} />
       <details className="deck-import"><summary>Import decklist into this deck</summary><ImportExportPanel key={deck.id} library={library} disabled={disabled} onChange={onChange} deckOnly initialDeckId={deck.id} /></details>
       <details><summary>Bound physical copies ({countCards(bound)})</summary><p className="helper">Includes surplus copies if you reduced the plan. Open a stack to release copies or change Proxy. Releasing returns copies to General collection, without an owned-list location.</p><div className="card-grid">{bound.map(c => <button className="mini-card" key={c.id} onClick={() => onOpenStock(c, bound.map(b => b.id))}><div className="card-thumbnail"><CardImage card={detailsFor(c)} name={c.name} />{c.proxy && <b className="proxy-badge">Proxy</b>}</div><strong>{c.quantity} × {c.name}</strong><small>{c.set} #{c.collectorNumber}{c.foil ? ' · Foil' : ''}</small></button>)}</div></details>
       <details><summary>Deck settings</summary><form onSubmit={async e => { e.preventDefault(); await change(() => renameDeck(library, deck.id, rename || deck.name), 'Deck renamed.') }}><label>Deck name<input value={rename || deck.name} maxLength={300} onChange={e => setRename(e.target.value)} /></label><button className="secondary" disabled={disabled || !rename.trim()}>Rename deck</button></form></details>

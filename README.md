@@ -229,6 +229,22 @@ Inside a deck’s Cards tab, **Sort deck cards** additionally offers **Price: hi
 
 Verification: on iPhone, compare overview prices in both directions, sort a deck’s rows by price, and swipe in that order. In Manage, cancel then confirm deletion of a synthetic deck with real/proxy/foil/surplus copies; compare General, All and Including proxies totals. On laptop, repeat and export JSON to verify only the selected deck is removed and every owned copy is preserved. Refresh prices if quotes are unavailable. These actions work from local cached data offline.
 
+## Registering a purchased deck or pre-con
+
+Import or create a deck plan, open **Manage → Register deck as owned…**, and review every printing/finish/quantity. Confirm that you physically own these **additional real copies**, then use **Confirm register … real copies**. This records the entire plan, including commander lines and multi-copy basics, in one atomic library update. No connection or Scryfall IDs are required; unresolved exact import identifiers are retained. The plan is unchanged.
+
+The default destination is the **unassigned General collection pool**. Optionally select **Bind the new copies directly to this deck**; bound copies are included once in All collection and excluded from General until released. This option is useful for a purchased pre-con kept assembled. Existing stock, proxies, owned/wanted lists and other decks are never consumed, moved or silently merged. A warning identifies already-bound copies because registering adds the entire plan again as new ownership; use Bind/Release when those physical copies are already recorded.
+
+Registration is guarded once per **deck ID** using a marker in existing library import history. Renaming/editing the plan does not reset the guard or automatically acquire later additions. JSON backup/restore preserves it; CSV/TXT exchange does not preserve history. To record another separate purchased deck, create a separate deck record. This guard prevents accidental repeated registration of the same deck, rather than trying to infer whether physical cards in separate decks are duplicates. Normal stale-tab/revision protection prevents concurrent registrations from overwriting one another. Empty plans and library capacity overflow are rejected without partial additions. Schema version 2 is unchanged.
+
+Verification: on iPhone, import a small pre-con TXT, cancel registration once, then register into the default General pool. Compare General, All and Including proxies; existing proxies must remain unchanged. Reload and verify the registration button is replaced by the already-registered status. Create a different deck and register with binding enabled, then delete/release it: ownership and printing/foil/Proxy identities must be preserved. On laptop, repeat and export/restore JSON to check the guard, copy totals and locations. Use offline mode to confirm registration is local.
+
+## Sharing the hosted app
+
+Other people can use the same public GitHub Pages URL with independent libraries on their own devices/browser profiles. No GitHub account or app login is required. The hosted app code is shared; current collection/plan data is stored locally in IndexedDB and is not uploaded to GitHub. Explicit card searches and metadata/price refreshes send the documented identifiers/queries to Scryfall. Separate profiles/devices do not automatically synchronize. JSON export/restore is the current transfer mechanism; browser data clearing or switching profiles can lose access to a local library.
+
+On iPhone, use Safari → Share → Add to Home Screen. On Google Pixel or Samsung Android phones, Chrome’s Install app/Add to Home screen or Samsung Internet’s equivalent provides a similar standalone PWA. Exact menu labels vary by browser. Launch online once before offline use. Physical iPhone/Android installation, gestures and storage behavior still need device verification; automated Chromium mobile-sized checks do not substitute for it.
+
 ## Run locally
 
 Use Node.js 24 or newer.
