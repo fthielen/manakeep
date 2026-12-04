@@ -26,6 +26,7 @@ it('reviews exact available copies, edits commander role without touching owners
   const result = onChange.mock.calls[0] as unknown as [typeof lib, string]
   expect(result[0].stock).toEqual(lib.stock)
   expect(result[0].decks[0].cards[0].commander).toBe(true)
+  fireEvent.click(screen.getByRole('tab', {name:'ⓘ Manage'}))
   fireEvent.click(screen.getByText('Deck settings'))
   fireEvent.click(screen.getByRole('button', { name: 'Delete deck…' }))
   expect(onChange).toHaveBeenCalledTimes(1)
@@ -42,7 +43,21 @@ it('puts imports, bound copies and settings before the first planned card and sh
   for(const name of ['Import decklist into this deck','Bound physical copies (0)','Deck settings']) {
     expect(screen.getByText(name).compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   }
+  fireEvent.click(screen.getByRole('tab', {name:'ⓘ Manage'}))
   fireEvent.click(screen.getByText('Import decklist into this deck'))
   expect(screen.getByLabelText('Choose TXT or CSV file')).toBeVisible()
   expect(screen.queryByRole('heading',{name:'Export cards'})).not.toBeInTheDocument()
+})
+it('searches compact grouped rows, shows quantities and keeps the selected original plan index', () => {
+  const lib=createDeck(emptyLibrary(),'Example')
+  lib.decks[0].cards.push({name:'Leader',set:'ABC',collectorNumber:'1',foil:false,scryfallId:null,quantity:1,commander:true},{name:'Alpha',set:'ABC',collectorNumber:'2',foil:false,scryfallId:null,quantity:2,commander:false},{name:'Beta',set:'ABC',collectorNumber:'3',foil:false,scryfallId:null,quantity:1,commander:false})
+  render(<DecksPanel library={lib} disabled={false} detailsFor={()=>undefined} onChange={vi.fn()} onFindCards={vi.fn()} onOpenStock={vi.fn()}/>)
+  fireEvent.click(screen.getByRole('button',{name:/Example.*4 planned/}))
+  expect(screen.getByRole('tab',{name:'▰ Cards'})).toHaveAttribute('aria-selected','true')
+  expect(screen.getByRole('region',{name:'Commander'})).toBeVisible()
+  fireEvent.change(screen.getByLabelText('Search deck cards'),{target:{value:'Alpha'}})
+  expect(screen.queryByRole('button',{name:/1 × Beta/})).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button',{name:/2 × Alpha/}))
+  expect(within(screen.getByRole('dialog')).getByRole('heading',{name:'2 × Alpha'})).toBeVisible()
+  expect(within(screen.getByRole('dialog')).queryByRole('button',{name:'Next card'})).not.toBeInTheDocument()
 })

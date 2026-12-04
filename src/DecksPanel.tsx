@@ -8,6 +8,8 @@ import CardPreview from './CardPreview'
 import DeckAnalysis from './DeckAnalysis'
 import ImportExportPanel from './ImportExportPanel'
 import { estimateBracket } from './deck-analysis'
+import { groupedDeck, type DeckSort } from './deck-view'
+import ManaCost from './ManaCost'
 
 export default function DecksPanel({ library, disabled, detailsFor, onChange, onFindCards, onOpenStock, onRefresh }: {
   library: Library; disabled: boolean; detailsFor: (p: Printing) => CardInfo | undefined
@@ -15,6 +17,9 @@ export default function DecksPanel({ library, disabled, detailsFor, onChange, on
   onRefresh?: (id: string) => void
   onOpenStock: (stock: Stock, ids: string[]) => void
 }) {
+  const [tab, setTab] = useState<'cards' | 'stats' | 'manage'>('cards')
+  const [cardQuery, setCardQuery] = useState('')
+  const [sort, setSort] = useState<DeckSort>('mana')
   const [open, setOpen] = useState<string | null>(null)
   const [rename, setRename] = useState(''), [query, setQuery] = useState('')
   const [error, setError] = useState(''), [confirmDelete, setConfirmDelete] = useState(false)
@@ -26,6 +31,9 @@ export default function DecksPanel({ library, disabled, detailsFor, onChange, on
   const coverage = deck ? deckCoverage(library, deck.id) : []
   const bound = library.stock.filter(c => c.deckId === open)
   const candidates = library.stock.filter(c => c.deckId === null && line && samePrinting(c, line))
+  const sections = deck ? groupedDeck(deck.cards, detailsFor, cardQuery, sort) : []
+  const visibleEntries = sections.flatMap(g => g.entries)
+  const identity = [...new Set(deck?.cards.filter(c => c.commander).flatMap(c => detailsFor(c)?.rules?.colorIdentity || []) || [])]
   const sourceCard = candidates.find(c => c.id === source)
   async function change(action: () => Library, message: string) {
     try { setError(''); return await onChange(action(), message) } catch (e) { setError((e as Error).message); return false }
@@ -36,21 +44,34 @@ export default function DecksPanel({ library, disabled, detailsFor, onChange, on
   }
   return <section className="decks-panel">
     {error && <p className="error-message" role="alert">{error}</p>}
-    {!deck ? <><details className="new-deck" open={library.decks.length === 0}><summary>Create or import deck</summary><ImportExportPanel library={library} disabled={disabled} onChange={onChange} deckOnly onDeckSaved={id => { setOpen(id); setRename(''); setConfirmDelete(false) }} /></details>
+    {!deck ? <><details className="new-deck" open={library.decks.length === 0}><summary>Create or import deck</summary><ImportExportPanel library={library} disabled={disabled} onChange={onChange} deckOnly onDeckSaved={id => { setOpen(id); setTab('manage'); setCardQuery(''); setRename(''); setConfirmDelete(false) }} /></details>
       <label>Search decks<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>
       <p className="helper">Bracket ranges use cached Game Changers. Combos, speed and intent may raise the minimum; open Deck stats &amp; checks to review.</p>
-      <div className="deck-grid">{library.decks.filter(d => d.name.toLowerCase().includes(query.toLowerCase())).map((d, i) => <button key={d.id} className={`deck-tile tile-${i % 6}`} onClick={() => { setOpen(d.id); setRename(d.name); setConfirmDelete(false) }}><CardImage card={d.cards.length ? detailsFor(d.cards.find(c => c.commander) || d.cards[0]) : undefined} name={d.name} art /><div className="deck-caption"><strong>{d.name}</strong><span className="deck-bracket">{estimateBracket(d, detailsFor).label}</span><span>{countCards(d.cards)} planned · {countCards(library.stock.filter(c => c.deckId === d.id))} bound</span></div></button>)}</div>
+      <div className="deck-grid">{library.decks.filter(d => d.name.toLowerCase().includes(query.toLowerCase())).map((d, i) => <button key={d.id} className={`deck-tile tile-${i % 6}`} onClick={() => { setOpen(d.id); setTab('cards'); setCardQuery(''); setRename(d.name); setConfirmDelete(false) }}><CardImage card={d.cards.length ? detailsFor(d.cards.find(c => c.commander) || d.cards[0]) : undefined} name={d.name} art /><div className="deck-caption"><strong>{d.name}</strong><span className="deck-bracket">{estimateBracket(d, detailsFor).label}</span><span>{countCards(d.cards)} planned · {countCards(library.stock.filter(c => c.deckId === d.id))} bound</span></div></button>)}</div>
       {!library.decks.length && <div className="empty-state"><h2>No decks yet</h2><p>Create a deck or import a decklist above. Plans never create ownership.</p></div>}
-    </> : <><button className="secondary" onClick={() => { setOpen(null); setSelected(null) }}>← All decks</button><h2>{deck.name}</h2>
+    </> : <><header className="deck-detail-header"><button className="secondary deck-back" aria-label="All decks" onClick={() => { setOpen(null); setSelected(null) }}>‹</button><div><h2>{deck.name}</h2><p>{deck.cards.some(c => c.commander) ? 'Commander' : 'Deck'} · {countCards(deck.cards)} cards {identity.length > 0 && <ManaCost cost={identity.map(c => `{${c}}`).join('')} />}</p></div><button className="secondary deck-more" aria-label="Manage deck" onClick={() => setTab('manage')}>•••</button></header>
+      <div className="deck-view-tabs" role="tablist" aria-label="Deck views" onKeyDown={e => {
+        const tabs = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role=tab]'))
+        const current = tabs.indexOf(document.activeElement as HTMLButtonElement)
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? 2 : e.key === 'ArrowRight' ? (current + 1) % 3 : e.key === 'ArrowLeft' ? (current + 2) % 3 : -1
+        if (next >= 0) { e.preventDefault(); tabs[next].focus(); tabs[next].click() }
+      }}>{(['cards','stats','manage'] as const).map(name => <button key={name} id={`deck-tab-${name}`} role="tab" tabIndex={tab === name ? 0 : -1} aria-selected={tab === name} aria-controls={`deck-pane-${name}`} onClick={() => setTab(name)}>{name === 'cards' ? '▰ Cards' : name === 'stats' ? '▥ Stats' : 'ⓘ Manage'}</button>)}</div>
+      <div role="tabpanel" id="deck-pane-stats" aria-labelledby="deck-tab-stats" hidden={tab !== 'stats'}><DeckAnalysis key={deck.id} deck={deck} detailsFor={detailsFor} disabled={disabled} onRefresh={() => onRefresh?.(deck.id)} embedded /></div>
+      <div role="tabpanel" id="deck-pane-manage" aria-labelledby="deck-tab-manage" hidden={tab !== 'manage'}>
       <p>{countCards(deck.cards)} planned · {coverage.reduce((n, c) => n + c.real, 0)} real bound · {coverage.reduce((n, c) => n + c.proxy, 0)} proxy bound · {coverage.reduce((n, c) => n + c.missing, 0)} unfilled</p>
-      <p className="helper">Tap a planned card to bind exact copies, change quantity or mark Commander.</p>
       <button className="primary" disabled={disabled} onClick={() => onFindCards(deck.id)}>Find cards for this deck</button>
-      <DeckAnalysis key={deck.id} deck={deck} detailsFor={detailsFor} disabled={disabled} onRefresh={() => onRefresh?.(deck.id)} />
       <details className="deck-import"><summary>Import decklist into this deck</summary><ImportExportPanel key={deck.id} library={library} disabled={disabled} onChange={onChange} deckOnly initialDeckId={deck.id} /></details>
       <details><summary>Bound physical copies ({countCards(bound)})</summary><p className="helper">Includes surplus copies if you reduced the plan. Open a stack to release copies or change Proxy. Releasing returns copies to General collection, without an owned-list location.</p><div className="card-grid">{bound.map(c => <button className="mini-card" key={c.id} onClick={() => onOpenStock(c, bound.map(b => b.id))}><div className="card-thumbnail"><CardImage card={detailsFor(c)} name={c.name} />{c.proxy && <b className="proxy-badge">Proxy</b>}</div><strong>{c.quantity} × {c.name}</strong><small>{c.set} #{c.collectorNumber}{c.foil ? ' · Foil' : ''}</small></button>)}</div></details>
       <details><summary>Deck settings</summary><form onSubmit={async e => { e.preventDefault(); await change(() => renameDeck(library, deck.id, rename || deck.name), 'Deck renamed.') }}><label>Deck name<input value={rename || deck.name} maxLength={300} onChange={e => setRename(e.target.value)} /></label><button className="secondary" disabled={disabled || !rename.trim()}>Rename deck</button></form><button className="secondary" disabled={disabled} onClick={() => setConfirmDelete(true)}>Delete deck…</button>{confirmDelete && <div className="remove-review"><p>Delete this deck and its plan? All {countCards(bound)} bound copies will return to General collection. No owned copies will be deleted.</p><button className="primary" disabled={disabled} onClick={async () => { if (await change(() => deleteDeck(library, deck.id), 'Deck deleted; bound copies returned to General collection.')) setOpen(null) }}>Confirm delete deck</button><button className="secondary" onClick={() => setConfirmDelete(false)}>Keep deck</button></div>}</details>
-      <ul className="deck-lines">{deck.cards.map((card, i) => <li key={i}><button className="deck-line-button" onClick={() => select(i)}><div className="deck-line-image"><CardImage card={detailsFor(card)} name={card.name} /></div><div><strong>{card.quantity} × {card.name}</strong><span>{card.set} #{card.collectorNumber}{card.foil ? ' · Foil' : ''}{card.commander ? ' · Commander' : ''}</span><small>{coverage[i].real} real · {coverage[i].proxy} proxy · {coverage[i].missing} unfilled</small></div></button></li>)}</ul>
-      <CardPreview items={deck.cards.map((c, i) => ({ key: String(i), name: c.name, card: detailsFor(c) }))} selectedKey={line ? String(selected) : null} onSelect={key => select(Number(key))} onClose={() => setSelected(null)} busy={disabled}>
+      </div>
+      <div role="tabpanel" id="deck-pane-cards" aria-labelledby="deck-tab-cards" hidden={tab !== 'cards'}>
+        <div className="deck-card-toolbar"><label className="deck-card-search"><span className="sr-only">Search deck cards</span><input type="search" value={cardQuery} onChange={e => setCardQuery(e.target.value)} placeholder="Search cards" /></label><label className="deck-card-sort"><span className="sr-only">Sort deck cards</span><select aria-label="Sort deck cards" value={sort} onChange={e => setSort(e.target.value as DeckSort)}><option value="mana">Mana value</option><option value="name">Name</option><option value="import">Import order</option></select></label></div>
+        {cardQuery.trim() && <p className="helper">Showing {visibleEntries.reduce((n,e)=>n+e.line.quantity,0)} of {countCards(deck.cards)} planned cards</p>}
+        <div className="deck-lines grouped-deck">{sections.map(group => <section key={group.name} className="deck-card-section" aria-label={group.name}><h3><span>{group.name}</span><small>{group.quantity}{group.quantity !== group.total ? ` / ${group.total}` : ''} {group.quantity === 1 ? 'card' : 'cards'}</small></h3><ul className="deck-card-rows">{group.entries.map(({ line: card, index: i, card: info }) => <li key={i}><button className="deck-line-button deck-card-row" aria-label={`${card.quantity} × ${card.name} · ${card.set} #${card.collectorNumber}${card.foil ? ' · Foil' : ''}`} onClick={() => select(i)}><div className="deck-row-art"><CardImage card={info} name={card.name} art={!!info?.faces[0]?.art} /></div><div className="deck-row-info"><strong>{card.name}{card.foil && <b className="deck-finish">F</b>}</strong><div className="deck-row-mana">{info ? <ManaCost cost={info.mana} /> : <small>Details not loaded</small>}<small className="deck-row-printing">{card.set} #{card.collectorNumber}</small></div></div><div className="deck-row-count"><b>{card.quantity}</b><small aria-label={`${coverage[i].real} real bound, ${coverage[i].proxy} proxy bound, ${coverage[i].missing} unfilled`}>{coverage[i].missing > 0 ? `${coverage[i].missing} missing` : coverage[i].proxy ? `${coverage[i].proxy} proxy` : 'Bound'}</small></div></button></li>)}</ul></section>)}</div>
+        {!visibleEntries.length && <p className="helper">{deck.cards.length ? 'No matching cards. Clear the search to see this deck.' : 'This deck is empty. Open Manage to import a decklist or find cards.'}</p>}
+        {sections.some(g => g.name === 'Unresolved') && <p className="helper">Open Stats → Refresh deck data to load artwork, mana costs and card types. Unresolved entries stay visible.</p>}
+      </div>
+      <CardPreview items={visibleEntries.map(e => ({ key: String(e.index), name: e.line.name, card: e.card }))} selectedKey={line ? String(selected) : null} onSelect={key => select(Number(key))} onClose={() => setSelected(null)} busy={disabled}>
         {line && <><h2>{line.quantity} × {line.name}</h2><p>{line.set} #{line.collectorNumber}{line.foil ? ' · Foil' : ''}</p><p>{coverage[selected!].real} real bound · {coverage[selected!].proxy} proxy bound · {coverage[selected!].missing} unfilled</p>
           {error && <p role="alert" className="error-message">{error}</p>}
           <label>Available copies<select value={source} onChange={e => setSource(e.target.value)}><option value="">Choose copies to bind</option>{candidates.map(c => <option value={c.id} key={c.id}>{c.quantity} × {c.proxy ? 'Proxy' : 'Real'} · {library.lists.find(l => l.id === c.listId)?.name || 'General collection'}</option>)}</select></label>

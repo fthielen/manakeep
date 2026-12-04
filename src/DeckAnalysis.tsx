@@ -4,8 +4,8 @@ import { formats, type CardInfo, type Format } from './scryfall'
 import { analyzeDeck, bracketCheck, bracketNames, BRACKETS_URL, RULES_URL, RULES_VERIFIED, UPDATE_URL, type BracketAnswers } from './deck-analysis'
 const colorNames: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless' }
 const intents = ['Theme takes priority over power', 'Straightforward, unoptimized social play', 'Strong synergy and high card quality', 'Fast, consistent play outside the cEDH metagame', 'Built for the competitive Commander metagame']
-export default function DeckAnalysis({ deck, detailsFor, disabled, onRefresh }: {
-  deck: Deck; detailsFor: (p: Printing) => CardInfo | undefined; disabled: boolean; onRefresh: () => void
+export default function DeckAnalysis({ deck, detailsFor, disabled, onRefresh, embedded = false }: {
+  embedded?: boolean; deck: Deck; detailsFor: (p: Printing) => CardInfo | undefined; disabled: boolean; onRefresh: () => void
 }) {
   const [format, setFormat] = useState<Format>('commander'), [bracket, setBracket] = useState(2)
   const [answers, setAnswers] = useState<BracketAnswers>({ denial: '', turns: '', combo: '', speed: '', intent: '' })
@@ -14,7 +14,7 @@ export default function DeckAnalysis({ deck, detailsFor, disabled, onRefresh }: 
   const guidance = bracketCheck(bracket, result.gameChangers, result.gameUnknown, answers)
   const maxCurve = Math.max(1, ...result.curve)
   function answer(field: keyof BracketAnswers, value: string) { setAnswers(previous => ({ ...previous, [field]: value })) }
-  return <details className="deck-analysis"><summary>Deck stats &amp; checks</summary><section aria-label="Deck analysis">
+  return <details open={embedded || undefined} className={`deck-analysis${embedded ? ' embedded' : ''}`}><summary>Deck stats &amp; checks</summary><section aria-label="Deck analysis">
     <div className="analysis-heading"><h3>Deck stats</h3><button className="secondary" disabled={disabled || !deck.cards.length} onClick={onRefresh}>Refresh deck data</button></div>
     <p className="helper">Based on {result.total} planned cards, including commanders. Binding and Proxy changes do not change the plan. No values are calculated here.</p>
     <div className="stat-tiles"><div><strong>{result.total}</strong><span>Planned cards</span></div><div><strong>{result.types.Land}</strong><span>Known lands</span></div><div><strong>{result.average === null ? '—' : result.average.toFixed(2)}</strong><span>Average mana value, known nonlands</span></div></div>
