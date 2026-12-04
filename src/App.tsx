@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import LibraryPanel from './LibraryPanel'
 
 const tabs = [
@@ -21,10 +21,15 @@ function Icon({ name }: { name: IconName }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
 }
 
+function OfflineNotice() {
+  const [offline,setOffline]=useState(!navigator.onLine)
+  useEffect(()=>{const update=()=>setOffline(!navigator.onLine);window.addEventListener('online',update);window.addEventListener('offline',update);return()=>{window.removeEventListener('online',update);window.removeEventListener('offline',update)}},[])
+  return offline?<div className="offline-notice" role="status">Offline · using saved library and cached data</div>:null
+}
 export default function App() {
   const [active, setActive] = useState<(typeof tabs)[number]>(tabs[0])
   return (
-    <div className="app-shell">
+    <div className="app-shell"><OfflineNotice />
       <aside className="sidebar">
         <a className="brand" href={import.meta.env.BASE_URL} aria-label="ManaKeep home"><img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" /><span>ManaKeep</span></a>
         <nav aria-label="Main navigation">{tabs.map(tab => (

@@ -100,3 +100,12 @@ it('whitelists timestamped rules, canonical identity, DFC front eligibility and 
   expect(normalizeCard(raw).rules).toMatchObject({ manaValue: null, colorIdentity: null, gameChanger: null })
   expect(JSON.stringify(result)).not.toContain('prices')
 })
+it('extracts exact normal/foil currency prices without retaining them in metadata or sending private quantities',async()=>{
+ const fetch=vi.fn().mockResolvedValue(new Response(JSON.stringify({data:[{...raw,prices:{eur:'1.23',eur_foil:'4.56',usd:'0.00',usd_foil:null}},{...raw,id:'bad'}]})))
+ vi.stubGlobal('fetch',fetch)
+ const {lookupPrices}=await import('./scryfall'),cache=vi.fn(async()=>{})
+ const rows=await lookupPrices([{name:raw.name,set:'ABC',collectorNumber:'24★',foil:false,scryfallId:null}],undefined,cache)
+ expect(rows).toHaveLength(1);expect(rows[0]).toMatchObject({normal:{EUR:123,USD:0},foil:{EUR:456,USD:null}})
+ expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({identifiers:[{set:'abc',collector_number:'24★'}]})
+ expect(JSON.stringify(cache.mock.calls)).not.toContain('prices')
+})

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import App from './App'
 
 describe('Stage 0 shell', () => {
@@ -33,4 +33,13 @@ it('keeps Collection and Lists as dedicated pages with navigation only in the ma
     expect(within(screen.getByRole('main')).queryByRole('button', { name: name === 'Collection' ? 'Lists' : 'Collection' })).not.toBeInTheDocument()
   }
   expect(nav.querySelectorAll('.nav-node')).toHaveLength(5)
+})
+
+it('shows a saved-data status offline and removes it when connection returns',()=>{
+ const online=vi.spyOn(navigator,'onLine','get').mockReturnValue(false)
+ render(<App />)
+ expect(screen.getByText('Offline · using saved library and cached data')).toBeVisible()
+ online.mockReturnValue(true);fireEvent(window,new Event('online'))
+ expect(screen.queryByText('Offline · using saved library and cached data')).not.toBeInTheDocument()
+ online.mockRestore()
 })

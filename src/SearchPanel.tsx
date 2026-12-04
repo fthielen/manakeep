@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { searchCards, type CardInfo } from './scryfall'
 import CardImage from './CardImage'
+import type { PriceBook } from './prices'
+import { UnitPrice } from './PriceDisplay'
 import CardPreview from './CardPreview'
 import type { Deck, CardList } from './data'
 
-export default function SearchPanel({ disabled, onCards, onAdd, lists = [], preferredListId, decks = [], preferredDeckId, onPlan }: {
+export default function SearchPanel({ disabled, onCards, onAdd, lists = [], preferredListId, decks = [], preferredDeckId, onPlan, priceBook }: {
+  priceBook?: PriceBook
   disabled: boolean; onCards: (cards: CardInfo[]) => void
   decks?: Deck[]; preferredDeckId?: string; onPlan?: (card: CardInfo, quantity: number, foil: boolean, deckId: string) => Promise<boolean>
   lists?: CardList[]; preferredListId?: string
@@ -60,7 +63,7 @@ export default function SearchPanel({ disabled, onCards, onAdd, lists = [], pref
     {next && <button className="secondary" disabled={loading} onClick={() => void search(true)}>Load more printings</button>}
     <p className="helper">Card data and images from <a href="https://scryfall.com">Scryfall</a>. Search requires a connection. Your collection remains available offline.</p>
     <CardPreview items={cards.map(c => ({ key: c.id, name: c.name, card: c }))} selectedKey={selected?.id || null} onSelect={id => { const card = cards.find(c => c.id === id); if (card) select(card) }} onClose={() => setSelected(null)} busy={adding}>
-      {selected && <><h2 id="search-card-title">{selected.name}</h2>
+      {selected && <><h2 id="search-card-title">{selected.name}</h2><UnitPrice printing={{name:selected.name,set:selected.set,collectorNumber:selected.collectorNumber,scryfallId:selected.id,foil:finish==='foil'}} book={priceBook} proxy={proxy && !deckTarget} />
       <p>{selected.setName} · {selected.set} #{selected.collectorNumber}</p><details><summary>Card rules</summary><p>{selected.mana} · {selected.type}</p><p className="oracle-text">{selected.text}</p><a href={selected.url} target="_blank" rel="noreferrer">View on Scryfall</a></details>
       {onPlan && <label>Deck plan<select aria-label="Deck plan" value={deckTarget} disabled={adding} onChange={e => setDeckTarget(e.target.value)}><option value="">Add owned / wanted copies instead</option>{decks.map(d => <option key={d.id} value={d.id}>{d.name} — plan only</option>)}</select></label>}
       {!deckTarget && <label>Add to<select aria-label="Add to" value={destination} disabled={adding} onChange={e => setDestination(e.target.value)}><option value="">General collection — owned copies</option>{lists.map(l => <option value={l.id} key={l.id}>{l.name} — {l.kind === 'owned' ? 'owned copies' : 'wanted copies'}</option>)}</select></label>}

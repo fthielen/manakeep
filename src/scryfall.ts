@@ -1,4 +1,5 @@
 import { type Printing } from './data'
+import { cents, type PriceRecord } from './prices'
 
 export const formats = ['commander', 'standard', 'modern', 'pioneer', 'legacy', 'vintage', 'pauper'] as const
 export type Format = typeof formats[number]
@@ -64,10 +65,7 @@ function normalizeRecords(records: unknown[]) {
   }
   return cards
 }
-export function matchesPrinting(p: Printing, c: CardInfo) {
-  const name = (s: string) => s.split(' // ')[0].normalize('NFC').trim().toLowerCase()
-  return p.set.toUpperCase() === c.set.toUpperCase() && p.collectorNumber === c.collectorNumber && (p.scryfallId ? p.scryfallId === c.id : name(p.name) === name(c.name)) && c.finishes.includes(p.foil ? 'foil' : 'nonfoil')
-}
+export { matchesPrinting } from './printing-match'
 let queue: Promise<unknown> = Promise.resolve()
 let lastStart = 0
 let cooldownUntil = 0
@@ -126,4 +124,21 @@ export async function lookupPrintings(printings: Printing[], signal?: AbortSigna
   const result = object(await request(`${API}/cards/collection`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identifiers: printings.map(p => p.scryfallId ? { id: p.scryfallId } : { set: p.set.toLowerCase(), collector_number: p.collectorNumber }) }) }, signal))
   if (!Array.isArray(result.data)) throw Error('Scryfall returned invalid printing results.')
   return normalizeRecords(result.data)
+}
+
+export async function lookupPrices(printings: Printing[], signal?: AbortSignal, onCards?: (cards:CardInfo[])=>Promise<void>): Promise<PriceRecord[]> {
+  if (!printings.length) return []
+  if (printings.length > 75) throw Error('Look up at most 75 printings at a time.')
+  const result = object(await request(`${API}/cards/collection`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({identifiers:printings.map(p=>p.scryfallId?{id:p.scryfallId}:{set:p.set.toLowerCase(),collector_number:p.collectorNumber})}) },signal))
+  if (!Array.isArray(result.data)) throw Error('Scryfall returned invalid price results.')
+  const records:PriceRecord[]=[], cards:CardInfo[]=[]
+  for (const raw of result.data) {
+    try {
+      const card=normalizeCard(raw),price=object(object(raw).prices)
+      cards.push(card)
+      records.push({id:card.id,name:card.name,set:card.set,collectorNumber:card.collectorNumber,finishes:card.finishes,fetchedAt:new Date().toISOString(),normal:{EUR:cents(price.eur),USD:cents(price.usd)},foil:{EUR:cents(price.eur_foil),USD:cents(price.usd_foil)}})
+    } catch(e) { if(!(e instanceof UnsupportedCardRecord))throw e }
+  }
+  if(cards.length)await onCards?.(cards)
+  return records
 }

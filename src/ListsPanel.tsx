@@ -2,11 +2,14 @@ import { useMemo, useState } from 'react'
 import { countCards, type CardList, type Library, type Stock, type WantedCard } from './data'
 import { acquireWanted, createList, deleteList, editWanted, removeWanted, renameList } from './lists'
 import type { CardInfo } from './scryfall'
+import { PriceBook, stockValue } from './prices'
+import { UnitPrice, ValueDisplay } from './PriceDisplay'
 import CardImage from './CardImage'
 import CardPreview from './CardPreview'
 import { findCardDetails, indexCardDetails } from './card-details'
 
-export default function ListsPanel({ library, catalog, disabled, onChange, onFindCards, onOpenStock }: {
+export default function ListsPanel({ library, catalog, disabled, onChange, onFindCards, onOpenStock, priceBook }: {
+  priceBook?: PriceBook
   library: Library; catalog: Record<string, CardInfo>; disabled: boolean
   onChange: (next: Library, message: string) => Promise<boolean>
   onFindCards: (listId: string) => void
@@ -65,6 +68,7 @@ export default function ListsPanel({ library, catalog, disabled, onChange, onFin
       <button className="secondary" onClick={() => { setOpenId(null); setFilter(''); setError('') }}>← All lists</button>
       <h2>{list.name}</h2><p className="helper">{list.kind === 'owned' ? 'Owned list. These copies remain in General collection while not deck-bound. Moving between lists never adds copies.' : 'Unowned list. Wanted copies do not count as owned cards, even when you own the same printing elsewhere.'}</p>
       <form className="rename-list" onSubmit={async e => { e.preventDefault(); await change(() => renameList(library, list.id, title), 'List renamed.') }}><label>Rename list<input value={title} maxLength={300} disabled={disabled} onChange={e => setTitle(e.target.value)} /></label><button className="secondary" type="submit" disabled={disabled || !title.trim() || title.trim() === list.name}>Save list name</button></form>
+      {list.kind === 'owned' && priceBook && <ValueDisplay label="Real list value" value={stockValue(library.stock.filter(c=>c.listId===list.id),priceBook)} book={priceBook} />}
       <button className="primary" disabled={disabled} onClick={() => onFindCards(list.id)}>Find cards for this list</button>
       {list.kind === 'owned' && <p className="helper">To organize existing copies, open a card in Collection and use Move copies. Find cards records additional owned copies.</p>}
       <div className="list-filters"><label>Filter list cards<input type="search" value={filter} onChange={e => setFilter(e.target.value)} /></label><label className="inline-switch"><input type="checkbox" checked={showProxies} onChange={e => setShowProxies(e.target.checked)} />Including proxies</label></div>
@@ -72,12 +76,12 @@ export default function ListsPanel({ library, catalog, disabled, onChange, onFin
       <div className="card-grid">{visible.map(card => <button className="mini-card" key={card.id} onClick={e => {
         if (list.kind === 'owned') onOpenStock(card as Stock, e.currentTarget, visible.map(c => c.id))
         else { setSelectedId(card.id); setCount(card.quantity); setProxy(card.proxy); setAction(null); setError('') }
-      }}><div className="card-thumbnail"><CardImage card={findCardDetails(card, cardIndex)} name={card.name} />{card.proxy && <b className="proxy-badge">Proxy</b>}</div><strong>{card.quantity} × {card.name}</strong><small>{card.set} #{card.collectorNumber}{card.foil ? ' · Foil' : ''}</small>{list.kind === 'unowned' && <small>Wanted · not owned</small>}</button>)}</div>
+      }}><div className="card-thumbnail"><CardImage card={findCardDetails(card, cardIndex)} name={card.name} />{card.proxy && <b className="proxy-badge">Proxy</b>}</div><strong>{card.quantity} × {card.name}</strong><UnitPrice printing={card} book={priceBook} proxy={card.proxy} /><small>{card.set} #{card.collectorNumber}{card.foil ? ' · Foil' : ''}</small>{list.kind === 'unowned' && <small>Wanted · not owned</small>}</button>)}</div>
       {!visible.length && <p className="helper">No matching cards in this view. Try clearing filters or Including proxies.</p>}
       <div className="list-delete"><button className="secondary" disabled={disabled} onClick={() => setDeleteReview(true)}>Delete list…</button>{deleteReview && <div className="remove-review"><p>{list.kind === 'owned' ? 'Delete this list? All its copies will remain owned and return to the unlisted general collection.' : 'Delete this wishlist and its wanted entries? Owned cards will not change.'}</p><button className="primary" disabled={disabled} onClick={async () => { if (await change(() => deleteList(library, list.id), 'List deleted. Owned quantities are unchanged.')) { setOpenId(null); setFilter(''); setDeleteReview(false) } }}>Confirm list deletion</button><button className="secondary" disabled={disabled} onClick={() => setDeleteReview(false)}>Keep list</button></div>}</div>
     </>}
     <CardPreview items={visible.map(c => ({ key: c.id, name: c.name, card: findCardDetails(c, cardIndex) }))} selectedKey={selected?.id || null} onSelect={id => { const card = list?.cards.find(c => c.id === id); if (card) { setSelectedId(id); setCount(card.quantity); setProxy(card.proxy); setAction(null); setError('') } }} onClose={() => setSelectedId(null)} busy={disabled}>{selected && list && <><h2 id="wanted-card-title">{selected.name}</h2>
-      <p>Wanted · {selected.set} #{selected.collectorNumber}{selected.foil ? ' · Foil' : ''}</p><label>Wanted quantity<input type="number" min="1" max="100000" value={count} disabled={disabled} onChange={e => { setCount(Number(e.target.value)); setAction(null) }} /></label><label className="proxy-toggle"><input type="checkbox" role="switch" checked={proxy} disabled={disabled} onChange={e => { setProxy(e.target.checked); setAction(null) }} />Proxy</label>
+      <UnitPrice printing={selected} book={priceBook} proxy={selected.proxy} /><p>Wanted · {selected.set} #{selected.collectorNumber}{selected.foil ? ' · Foil' : ''}</p><label>Wanted quantity<input type="number" min="1" max="100000" value={count} disabled={disabled} onChange={e => { setCount(Number(e.target.value)); setAction(null) }} /></label><label className="proxy-toggle"><input type="checkbox" role="switch" checked={proxy} disabled={disabled} onChange={e => { setProxy(e.target.checked); setAction(null) }} />Proxy</label>
       <p className="helper">Save sets this entry's wanted quantity and proxy status. No owned copies are added.</p>
       {error && <p role="alert" className="error-message">{error}</p>}
       <button className="primary" disabled={disabled || !validCount} onClick={async () => { if (await change(() => editWanted(library, list.id, selected.id, count, proxy), 'Wanted entry updated.')) setSelectedId(null) }}>Save wanted entry</button>
