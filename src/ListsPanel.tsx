@@ -4,6 +4,8 @@ import { acquireWanted, createList, deleteList, editWanted, removeWanted, rename
 import type { CardInfo } from './scryfall'
 import { PriceBook, stockValue } from './prices'
 import { UnitPrice, ValueDisplay } from './PriceDisplay'
+import SortBar from './SortBar'
+import { defaultView, inventoryView } from './inventory-view'
 import CardImage from './CardImage'
 import CardPreview from './CardPreview'
 import { findCardDetails, indexCardDetails } from './card-details'
@@ -15,6 +17,7 @@ export default function ListsPanel({ library, catalog, disabled, onChange, onFin
   onFindCards: (listId: string) => void
   onOpenStock: (card: Stock, opener: HTMLElement, ids?: string[]) => void
 }) {
+  const [view,setView] = useState({...defaultView})
   const [name, setName] = useState('')
   const [kind, setKind] = useState<'owned' | 'unowned'>('owned')
   const [filter, setFilter] = useState('')
@@ -32,8 +35,10 @@ export default function ListsPanel({ library, catalog, disabled, onChange, onFin
   const selected = list?.cards.find(c => c.id === selectedId)
   const cardIndex = useMemo(() => indexCardDetails(Object.values(catalog)), [catalog])
   const entries = (l: CardList): (Stock | WantedCard)[] => l.kind === 'owned' ? library.stock.filter(c => c.listId === l.id) : l.cards
-  const allCards = list ? entries(list) : []
-  const visible = allCards.filter(c => (showProxies || !c.proxy) && `${c.name} ${c.set} ${c.collectorNumber}`.toLowerCase().includes(filter.toLowerCase().trim()))
+  const allCards = useMemo(() => list ? list.kind==='owned'?library.stock.filter(c=>c.listId===list.id):list.cards : [], [list,library.stock])
+  const filtered = useMemo(() => allCards.filter(c => (showProxies || !c.proxy) && `${c.name} ${c.set} ${c.collectorNumber}`.toLowerCase().includes(filter.toLowerCase().trim())), [allCards,showProxies,filter])
+  const groups = useMemo(() => inventoryView(filtered,view,c=>findCardDetails(c,cardIndex),priceBook,()=>list?.name||'List'), [filtered,view,cardIndex,priceBook,list?.name])
+  const visible = groups.flatMap(g=>g.cards)
   const validCount = Number.isSafeInteger(count) && count >= 1 && count <= 100000
   // Restoring a backup in another screen remounts this view; missing entries cannot be edited.
   async function change(update: () => Library, message: string) {
@@ -73,10 +78,11 @@ export default function ListsPanel({ library, catalog, disabled, onChange, onFin
       {list.kind === 'owned' && <p className="helper">To organize existing copies, open a card in Collection and use Move copies. Find cards records additional owned copies.</p>}
       <div className="list-filters"><label>Filter list cards<input type="search" value={filter} onChange={e => setFilter(e.target.value)} /></label><label className="inline-switch"><input type="checkbox" checked={showProxies} onChange={e => setShowProxies(e.target.checked)} />Including proxies</label></div>
       <p className="helper">{countCards(allCards.filter(c => showProxies || !c.proxy))} {list.kind === 'owned' ? 'owned' : 'wanted'} copies{showProxies ? ' including proxies' : ' excluding proxies'}</p>
-      <div className="card-grid">{visible.map(card => <button className="mini-card" key={card.id} onClick={e => {
+      <div className="inventory-groups">{groups.map(group=><section className="inventory-group" key={group.label||'all'} aria-label={group.label||'List cards'}>{group.label&&<h3>{group.label}<small>{group.quantity} cards</small></h3>}<div className="card-grid">{group.cards.map(card=><button className="mini-card" key={card.id} onClick={e => {
         if (list.kind === 'owned') onOpenStock(card as Stock, e.currentTarget, visible.map(c => c.id))
         else { setSelectedId(card.id); setCount(card.quantity); setProxy(card.proxy); setAction(null); setError('') }
-      }}><div className="card-thumbnail"><CardImage card={findCardDetails(card, cardIndex)} name={card.name} />{card.proxy && <b className="proxy-badge">Proxy</b>}</div><strong>{card.quantity} × {card.name}</strong><UnitPrice printing={card} book={priceBook} proxy={card.proxy} /><small>{card.set} #{card.collectorNumber}{card.foil ? ' · Foil' : ''}</small>{list.kind === 'unowned' && <small>Wanted · not owned</small>}</button>)}</div>
+      }}><div className="card-thumbnail"><CardImage card={findCardDetails(card, cardIndex)} name={card.name} />{card.proxy && <b className="proxy-badge">Proxy</b>}</div><strong>{card.quantity} × {card.name}</strong><UnitPrice printing={card} book={priceBook} proxy={card.proxy} /><small>{card.set} #{card.collectorNumber}{card.foil ? ' · Foil' : ''}</small>{list.kind === 'unowned' && <small>Wanted · not owned</small>}</button>)}</div></section>)}</div>
+      {allCards.length>0&&<SortBar value={view} onChange={setView} />}
       {!visible.length && <p className="helper">No matching cards in this view. Try clearing filters or Including proxies.</p>}
       <div className="list-delete"><button className="secondary" disabled={disabled} onClick={() => setDeleteReview(true)}>Delete list…</button>{deleteReview && <div className="remove-review"><p>{list.kind === 'owned' ? 'Delete this list? All its copies will remain owned and return to the unlisted general collection.' : 'Delete this wishlist and its wanted entries? Owned cards will not change.'}</p><button className="primary" disabled={disabled} onClick={async () => { if (await change(() => deleteList(library, list.id), 'List deleted. Owned quantities are unchanged.')) { setOpenId(null); setFilter(''); setDeleteReview(false) } }}>Confirm list deletion</button><button className="secondary" disabled={disabled} onClick={() => setDeleteReview(false)}>Keep list</button></div>}</div>
     </>}

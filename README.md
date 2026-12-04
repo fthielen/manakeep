@@ -207,6 +207,18 @@ Price warnings, library operation errors, cache warnings and success notices hav
 
 Verification: force a failure after successful batches, close the error, and resume. Repeat after reloading: completed fresh batches must not download again. Test temporary recovery, an exhausted three-attempt failure, server cooldown, cancellation during backoff, and explicit full refresh. Phone/laptop browser tests cover closing the warning and recovering the final value; a synthetic 2,669-printing regression covers checkpointing and resuming without duplicate requests. Ownership and backup schema are unchanged.
 
+## ManaBox-style sort and group bar
+
+In **Collection** or an open owned/unowned list, tap the floating three-line **Sort and group cards** button above the bottom navigation. It expands into **direction / Sort by / Group by / close** controls modeled on the two supplied ManaBox screenshots. Native select menus support touch and keyboard use. Escape or × collapses the bar, returning focus to its launch button. The dock respects safe areas and stays clear of navigation; the offline status moves above it.
+
+Sort by import order, name, cached **unit price**, quantity, mana value, set, or collector number. Choosing price/quantity starts descending; other choices start ascending. The arrow reverses direction. Missing prices/mana values stay last in both directions. Price order uses the selected EUR/USD and exact finish; proxies use zero without consulting their market quote. Stale cached prices remain sortable and retain their stale labels. Numeric collector strings compare naturally; sorting never rewrites identifiers or combines stock entries.
+
+Group by no group, set, card type, color identity, finish, or location. Every entry appears exactly once, with planned/owned quantities preserved. Type priority follows the front-face deck grouping rules; unresolved data has its own final group. Group labels have a stable order; selected sorting applies within each group. Headers count copies in the whole filtered group, while collection paging still renders at most the chosen number of entries. Search, overview/proxy filters and unit valuation stay unchanged. These controls are session preferences, not private library data; Collection retains them while navigating, and list preferences last while the Lists page remains mounted.
+
+Opening a thumbnail snapshots the full filtered, grouped and sorted sequence for owned-card preview navigation. Wanted-card previews use their list’s displayed sequence. The first collection page remains bounded to 96 entries; sort/group changes reset that page. Precomputed quote keys, a shared natural collator and memoized results avoid repeating full sorts while typing into card editors.
+
+Verification: on iPhone, open the dock, choose **Price / descending / No group**, reverse direction, then group by Set or Finish. Ensure unavailable quotes stay last and the panel clears the home indicator/navigation at 320px width. Open the first card and swipe through the same displayed order. On laptop, use keyboard selectors, reverse direction and Escape; check focus returns to the launch button. Repeat in owned and wanted lists, export a backup, and confirm quantities, proxy flags, locations and revision are unchanged. Physical Safari native-menu behavior remains a device check.
+
 ## Run locally
 
 Use Node.js 24 or newer.

@@ -17,6 +17,8 @@ import { loadPrices, savePrices, saveCurrency, clearPrices } from './price-cache
 import { PriceBook, stockValue, shortValueLabel, type Currency, type PriceRecord } from './prices'
 import { refreshPrices } from './price-refresh'
 import { UnitPrice, ValueDisplay } from './PriceDisplay'
+import SortBar from './SortBar'
+import { inventoryView, defaultView } from './inventory-view'
 import { addDeckLine, bindCopies, releaseCopies } from './decks'
 
 function download(text: string) {
@@ -34,6 +36,7 @@ export default function LibraryPanel({ active, onSearch }: { active: string; onS
   const [priceNow,setPriceNow]=useState(Date.now)
   useEffect(()=>{const tick=()=>setPriceNow(Date.now());const timer=setInterval(tick,60000);document.addEventListener('visibilitychange',tick);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',tick)}},[])
   const book = useMemo(() => new PriceBook(priceRecords, currency, priceNow), [priceRecords, currency, priceNow])
+  const [collectionView,setCollectionView] = useState({...defaultView})
   const [shown, setShown] = useState(96)
   const [searchDeckId, setSearchDeckId] = useState('')
   const [bindTarget, setBindTarget] = useState('')
@@ -137,7 +140,10 @@ export default function LibraryPanel({ active, onSearch }: { active: string; onS
   }
   const viewCards = useMemo(() => overview(library.stock, view), [library.stock, view])
   const viewValue = useMemo(() => stockValue(viewCards,book), [viewCards,book])
-  const cards = viewCards.filter(card => `${card.name} ${card.set} ${card.collectorNumber} ${detailsFor(card)?.type || ''}`.toLowerCase().includes(deferredFilter.toLowerCase().trim()))
+  const filteredCards = useMemo(() => viewCards.filter(card => `${card.name} ${card.set} ${card.collectorNumber} ${findCardDetails(card,cardIndex)?.type || ''}`.toLowerCase().includes(deferredFilter.toLowerCase().trim())), [viewCards,cardIndex,deferredFilter])
+  const collectionGroups = useMemo(() => inventoryView(filteredCards,collectionView,p=>findCardDetails(p,cardIndex),book,c=>c.deckId?`Deck · ${library.decks.find(d=>d.id===c.deckId)?.name||'Deck'}`:c.listId?`List · ${library.lists.find(l=>l.id===c.listId)?.name||'List'}`:'General collection'), [filteredCards,collectionView,cardIndex,book,library.decks,library.lists])
+  const cards = useMemo(() => collectionGroups.flatMap(g=>g.cards), [collectionGroups])
+  const displayedIds = useMemo(() => new Set(cards.slice(0,shown).map(c=>c.id)), [cards,shown])
   function selectStock(card: Stock, ids?: string[]) {
     if (ids) setPreviewIds(ids)
     setSelected(card); changeProxy(card.proxy); setQuantity(card.quantity); setConfirmRemove(false); setMoveTarget(card.listId || ''); setBindTarget(''); setError('')
@@ -173,7 +179,12 @@ export default function LibraryPanel({ active, onSearch }: { active: string; onS
       <div className="overview-options" role="group" aria-label="Collection overview">{(['General collection', 'All collection', 'Including proxies'] as Overview[]).map(name => <button key={name} aria-pressed={view === name} onClick={() => {setView(name);setShown(96)}}>{name}</button>)}</div>
       <p className="helper">{view === 'General collection' ? 'Real copies not assigned to a deck, including owned lists.' : view === 'All collection' ? 'All real copies, including those in decks.' : 'All real and proxy copies, including those in decks. Proxies never count toward value.'}</p>
       <label className="collection-filter">Search collection<input type="search" value={filter} onChange={e => setFilter(e.target.value)} placeholder="Name, set, number or type" /></label>
-      {!cards.length ? <div className="empty-state"><h2>No cards in this view</h2><p>Add cards from Search or import in Settings. Try clearing filters; proxies appear under Including proxies.</p></div> : <div className="card-grid">{cards.slice(0,shown).map(card => <button className="mini-card" key={card.id} onClick={() => selectStock(card, cards.map(c => c.id))}><div className="card-thumbnail"><CardImage card={detailsFor(card)} name={card.name} />{card.proxy && <b className="proxy-badge">Proxy</b>}</div><strong>{card.quantity} × {card.name}</strong><UnitPrice printing={card} book={book} proxy={card.proxy} /><small>{card.set} #{card.collectorNumber}{card.foil ? ' · Foil' : ''}</small><small>{!detailsFor(card) && 'Unresolved · '}{card.deckId ? library.decks.find(d => d.id === card.deckId)?.name : card.listId ? library.lists.find(l => l.id === card.listId)?.name : 'General collection'}</small></button>)}</div>}
+      {!cards.length ? <div className="empty-state"><h2>No cards in this view</h2><p>Add cards from Search or import in Settings. Try clearing filters; proxies appear under Including proxies.</p></div> : <div className="inventory-groups">{collectionGroups.map(group=>{
+        const visible=group.cards.filter(c=>displayedIds.has(c.id))
+        return visible.length>0&&<section className="inventory-group" key={group.label||'all'} aria-label={group.label||'Collection cards'}>{group.label&&<h2>{group.label}<small>{group.quantity} cards</small></h2>}<div className="card-grid">{visible.map(card => <button className="mini-card" key={card.id} onClick={() => selectStock(card, cards.map(c => c.id))}><div className="card-thumbnail"><CardImage card={detailsFor(card)} name={card.name} />{card.proxy && <b className="proxy-badge">Proxy</b>}</div><strong>{card.quantity} × {card.name}</strong><UnitPrice printing={card} book={book} proxy={card.proxy} /><small>{card.set} #{card.collectorNumber}{card.foil ? ' · Foil' : ''}</small><small>{!detailsFor(card) && 'Unresolved · '}{card.deckId ? library.decks.find(d => d.id === card.deckId)?.name : card.listId ? library.lists.find(l => l.id === card.listId)?.name : 'General collection'}</small></button>)}</div></section>
+      })}</div>}
+      {viewCards.length>0&&<SortBar value={collectionView} onChange={value=>{setCollectionView(value);setShown(96)}} />}
+      {collectionView.sort==='price'&&<p className="helper">Price sorts by the cached unit quote in {book.currency}; proxies use zero and unavailable prices stay last.</p>}
     </>}
     {active === 'Collection' && cards.length>shown && <button className="secondary" onClick={() => setShown(n=>n+96)}>Show next {Math.min(96,cards.length-shown)} cards ({shown} / {cards.length} shown)</button>}
     {active === 'Decks' && <DecksPanel priceBook={book} onRefreshPrices={id => void updatePrices(id)} library={library} disabled={!ready || busy} onRefresh={id => void loadDetails(id)} detailsFor={detailsFor} onChange={commit} onFindCards={id => { setSearchDeckId(id); setSearchListId(''); onSearch?.() }} onOpenStock={selectStock} />}
