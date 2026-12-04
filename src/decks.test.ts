@@ -67,3 +67,21 @@ it('rejects invalid quantities, missing destinations and empty names atomically'
   expect(renameDeck(lib, lib.decks[0].id, ' Renamed ').decks[0].name).toBe('Renamed')
   expect(writeBackup(lib)).toBe(before)
 })
+it('disassembles a deck into the pool preserving proxies, foil, quantities, IDs, surplus, and other decks',()=>{
+ let lib=fixture();const first=lib.decks[0].id,second=lib.decks[1].id
+ lib=bindCopies(lib,'stock',3,first)
+ const assigned=lib.stock.find(c=>c.deckId===first)!
+ lib=setProxy(lib,assigned.id,1,true)
+ lib=bindCopies(lib,'stock',1,second)
+ const proxy=lib.stock.find(c=>c.deckId===first&&c.proxy)!
+ proxy.foil=true
+ const before=structuredClone(lib.stock)
+ const result=deleteDeck(lib,first)
+ expect(result.decks.map(d=>d.id)).toEqual([second])
+ expect(result.stock).toEqual(before.map(c=>c.deckId===first?{...c,deckId:null}:c))
+ expect(countCards(result.stock)).toBe(4)
+ expect(countCards(overview(result.stock,'General collection'))).toBe(2)
+ expect(countCards(overview(result.stock,'All collection'))).toBe(3)
+ expect(countCards(overview(result.stock,'Including proxies'))).toBe(4)
+ expect(lib.stock).toEqual(before)
+})

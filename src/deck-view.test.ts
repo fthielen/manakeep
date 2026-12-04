@@ -20,3 +20,15 @@ it('searches and sorts without changing original indexes used by editing and pre
  expect(filtered[0].entries[0].index).toBe(2)
  expect(groupedDeck(cards,details,'nothing','mana')).toEqual([])
 })
+it('sorts cached unit prices both ways within sections, keeps unknowns last and preserves original indexes',()=>{
+ const rows=[line('Cheap',20),line('Missing quote'),line('Expensive'),line('Zero')]
+ const info=()=>({type:'Artifact Creature'} as CardInfo)
+ const prices:Record<string,number|null>={'Cheap':100,'Expensive':500,'Zero':0,'Missing quote':null}
+ const price=(p:DeckLine)=>prices[p.name]
+ const high=groupedDeck(rows,info,'','price',price)[0]
+ expect(high.entries.map(e=>e.line.name)).toEqual(['Expensive','Cheap','Zero','Missing quote'])
+ expect(high.entries.map(e=>e.index)).toEqual([2,0,3,1])
+ expect(high.quantity).toBe(23)
+ expect(groupedDeck(rows,info,'','price-asc',price)[0].entries.map(e=>e.line.name)).toEqual(['Zero','Cheap','Expensive','Missing quote'])
+ expect(rows.map(p=>p.name)).toEqual(['Cheap','Missing quote','Expensive','Zero'])
+})
