@@ -27,6 +27,7 @@ export default function LibraryPanel({ active, onSearch }: { active: string; onS
   const [priceReady, setPriceReady] = useState(false)
   const [currency, setCurrency] = useState<Currency>('EUR')
   const [priceWarning, setPriceWarning] = useState('')
+  const [priceRetryScope,setPriceRetryScope] = useState<string|null|undefined>(undefined)
   const [priceProgress, setPriceProgress] = useState('')
   const [pricing, setPricing] = useState(false)
   const priceAbort = useRef<AbortController | null>(null)
@@ -84,18 +85,20 @@ export default function LibraryPanel({ active, onSearch }: { active: string; onS
     try { await saveCatalog(cards); setCacheWarning('') }
     catch (e) { setCacheWarning(e instanceof Error ? e.message : 'Card cache unavailable.') }
   }
-  async function updatePrices(deckId?: string) {
+  async function updatePrices(deckId?: string, force=false) {
     if (!ready || !priceReady || busyRef.current) return
     busyRef.current = true; setBusy(true); setPricing(true); setNotice(''); setPriceWarning(''); setPriceProgress('Looking up prices…')
     const controller = new AbortController(); priceAbort.current = controller
+    let checkpointProgress='Looking up prices…'
     const printings = deckId ? [...library.decks.find(d => d.id === deckId)?.cards || [], ...library.stock.filter(c => c.deckId === deckId && !c.proxy)] : [...library.stock.filter(c => !c.proxy), ...library.decks.flatMap(d => d.cards), ...library.lists.filter(l => l.kind === 'unowned').flatMap(l => l.cards.filter(c => !c.proxy))]
     try {
       const result = await refreshPrices(printings,controller.signal,async records => {
         await savePrices(records)
         setPriceRecords(old => [...new Map([...old,...records].map(r=>[r.id,r])).values()])
-      },(done,total)=>setPriceProgress(`Prices: ${done} of ${total} printings`),cacheCards)
+      },(done,total)=>{checkpointProgress=`Prices checked: ${done} of ${total} printings`;setPriceProgress(checkpointProgress)},cacheCards,{cached:priceRecords,force,onRetry:(attempt,total)=>setPriceProgress(`${checkpointProgress} · temporary failure, retry ${attempt}/${total}…`)})
+      setPriceRetryScope(undefined)
       setNotice(`Prices cached on this device.${result.unresolved ? ` ${result.unresolved} printings could not be matched exactly.` : ''}`)
-    } catch(e) { setPriceWarning(controller.signal.aborted ? 'Price refresh cancelled. Downloaded batches are kept.' : `${(e as Error).message} Previous cached prices and completed batches are kept.`) }
+    } catch(e) { setPriceRetryScope(deckId||null);setPriceWarning(controller.signal.aborted ? 'Price refresh cancelled. Downloaded batches are kept. Resume to continue.' : `${(e as Error).message} Previous cached prices and completed batches are kept. Resume to continue from fresh cached results.`) }
     finally { busyRef.current=false;setBusy(false);setPricing(false);setPriceProgress('') }
   }
   async function chooseCurrency(value:Currency) {
@@ -144,13 +147,14 @@ export default function LibraryPanel({ active, onSearch }: { active: string; onS
 
   if (!['Collection', 'Decks', 'Settings', 'Search', 'Lists'].includes(active)) return null
   return <div className="library-panel">
-    {priceWarning && <p role="alert" className="error-message">{priceWarning}</p>}
+    {priceWarning && <div role="alert" className="error-message dismissible-message"><p>{priceWarning}</p><button className="message-close" aria-label="Dismiss price message" onClick={()=>setPriceWarning('')}>×</button></div>}
+    {priceRetryScope!==undefined && !pricing && <button className="secondary" disabled={!ready||busy} onClick={()=>void updatePrices(priceRetryScope||undefined)}>Resume price refresh</button>}
     {priceProgress && <p role="status">{priceProgress}</p>}
     {pricing && <button className="secondary" onClick={() => priceAbort.current?.abort()}>Cancel price refresh</button>}
-    {cacheWarning && <p role="status" className="helper">{cacheWarning}</p>}
+    {cacheWarning && <div role="status" className="helper dismissible-message"><p>{cacheWarning}</p><button className="message-close" aria-label="Dismiss cache message" onClick={()=>setCacheWarning('')}>×</button></div>}
     {storageError && <p role="alert" className="error-message">{storageError}</p>}
-    {error && <p role="alert" className="error-message">{error}</p>}
-    {notice && <p role="status" className="notice">{notice}</p>}
+    {error && <div role="alert" className="error-message dismissible-message"><p>{error}</p><button className="message-close" aria-label="Dismiss library message" onClick={()=>setError('')}>×</button></div>}
+    {notice && <div role="status" className="notice dismissible-message"><p>{notice}</p><button className="message-close" aria-label="Dismiss notification" onClick={()=>setNotice('')}>×</button></div>}
     {!ready && <p role="status">{storageError ? 'Library unavailable. Reload to try again.' : 'Opening your library…'}</p>}
     {['Collection', 'Settings'].includes(active) && <div className="resolve-controls"><button className="secondary" disabled={!ready || busy || (!library.stock.length && !library.decks.length && !library.lists.some(l => l.cards.length))} onClick={() => void loadDetails()}>Load artwork &amp; details</button>{resolving && <button className="secondary" onClick={() => resolveAbort.current?.abort()}>Cancel lookup</button>}{progress && <p role="status">{progress}</p>}{missing.length > 0 && <details><summary>{missing.length} printings could not be matched exactly</summary><p className="helper">Kept as imported. A printing may be missing, unavailable or unsupported; check its set, collector number, name and foil. Other artwork is kept. No editions were substituted.</p><ul>{missing.map(p => <li key={p}>{p}</li>)}</ul></details>}</div>}
     {active === 'Search' && <SearchPanel priceBook={book} decks={library.decks} preferredDeckId={searchDeckId} onPlan={async (card, quantity, foil, deckId) => { try { return await commit(addDeckLine(library, deckId, { name: card.name, set: card.set, collectorNumber: card.collectorNumber, scryfallId: card.id, foil }, quantity), 'Added to deck plan. Owned quantities are unchanged.') } catch (e) { setError((e as Error).message); return false } }} lists={library.lists} preferredListId={searchListId} disabled={!ready || busy} onCards={cards => { void cacheCards(cards) }} onAdd={async (card, quantity, foil, proxy, listId) => {
@@ -174,7 +178,7 @@ export default function LibraryPanel({ active, onSearch }: { active: string; onS
     {active === 'Collection' && cards.length>shown && <button className="secondary" onClick={() => setShown(n=>n+96)}>Show next {Math.min(96,cards.length-shown)} cards ({shown} / {cards.length} shown)</button>}
     {active === 'Decks' && <DecksPanel priceBook={book} onRefreshPrices={id => void updatePrices(id)} library={library} disabled={!ready || busy} onRefresh={id => void loadDetails(id)} detailsFor={detailsFor} onChange={commit} onFindCards={id => { setSearchDeckId(id); setSearchListId(''); onSearch?.() }} onOpenStock={selectStock} />}
     {active === 'Settings' && <section className="data-settings">
-      <section className="price-settings"><h2>Prices &amp; offline cache</h2><label>Price currency<select aria-label="Price currency" value={currency} disabled={!ready||!priceReady||busy} onChange={e=>void chooseCurrency(e.target.value as Currency)}><option value="EUR">EUR — Scryfall euro prices</option><option value="USD">USD — Scryfall dollar prices</option></select></label><p className="helper">Reference estimates for exact printings and finishes. Missing quotes stay unavailable; quotes older than 24 hours are marked stale. Proxies always contribute zero. Prices live only in this device’s cache and never enter backups or exchange files. No currency conversion, purchase costs or gain/loss history is inferred.</p><button className="primary" disabled={!ready||!priceReady||busy} onClick={()=>void updatePrices()}>Refresh prices</button><button className="secondary" disabled={!ready||!priceReady||busy||!priceRecords.length} onClick={async()=>{if(busyRef.current)return;busyRef.current=true;setBusy(true);try{await clearPrices();setPriceRecords([]);setPriceWarning('');setNotice('Downloaded prices cleared. Your library and artwork are unchanged.')}catch(e){setPriceWarning((e as Error).message)}finally{busyRef.current=false;setBusy(false)}}}>Clear downloaded prices</button><p className="helper">{priceRecords.length} printings in the price cache. Local edits and cached values work offline; refresh and Search need a connection. Only printing identifiers are sent to Scryfall. Export a JSON backup before moving devices or clearing website data.</p></section>
+      <section className="price-settings"><h2>Prices &amp; offline cache</h2><label>Price currency<select aria-label="Price currency" value={currency} disabled={!ready||!priceReady||busy} onChange={e=>void chooseCurrency(e.target.value as Currency)}><option value="EUR">EUR — Scryfall euro prices</option><option value="USD">USD — Scryfall dollar prices</option></select></label><p className="helper">Refresh skips printings checked within 24 hours, so interrupted downloads can resume. Refresh all prices checks everything again. Reference estimates for exact printings and finishes. Missing quotes stay unavailable; quotes older than 24 hours are marked stale. Proxies always contribute zero. Prices live only in this device’s cache and never enter backups or exchange files. No currency conversion, purchase costs or gain/loss history is inferred.</p><button className="primary" disabled={!ready||!priceReady||busy} onClick={()=>void updatePrices()}>Refresh prices</button><button className="secondary" disabled={!ready||!priceReady||busy} onClick={()=>void updatePrices(undefined,true)}>Refresh all prices</button><button className="secondary" disabled={!ready||!priceReady||busy||!priceRecords.length} onClick={async()=>{if(busyRef.current)return;busyRef.current=true;setBusy(true);try{await clearPrices();setPriceRecords([]);setPriceWarning('');setPriceRetryScope(undefined);setNotice('Downloaded prices cleared. Your library and artwork are unchanged.')}catch(e){setPriceWarning((e as Error).message)}finally{busyRef.current=false;setBusy(false)}}}>Clear downloaded prices</button><p className="helper">{priceRecords.length} printings in the price cache. Local edits and cached values work offline; refresh and Search need a connection. Only printing identifiers are sent to Scryfall. Export a JSON backup before moving devices or clearing website data.</p></section>
       <ImportExportPanel library={library} disabled={!ready || busy} onChange={commit} />
       <h2>Backup</h2><p className="helper">This library lives in this browser on this device. Export regular backups before clearing browser data or switching devices. JSON backups preserve quantities, foil, proxies, lists, and decklists. Prices are never included.</p>
       <button className="primary" disabled={!ready || busy} onClick={() => { try { download(writeBackup(library)); setNotice('Backup download started. Keep the file somewhere safe.') } catch { setError('Could not export backup.') } }}>Export backup</button>

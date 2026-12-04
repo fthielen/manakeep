@@ -66,6 +66,9 @@ function normalizeRecords(records: unknown[]) {
   return cards
 }
 export { matchesPrinting } from './printing-match'
+export class ScryfallRequestError extends Error {
+  constructor(message:string, readonly retryable:boolean, readonly retryAt?:number) { super(message); this.name='ScryfallRequestError' }
+}
 let queue: Promise<unknown> = Promise.resolve()
 let lastStart = 0
 let cooldownUntil = 0
@@ -73,7 +76,7 @@ async function request(path: string, init: RequestInit, signal?: AbortSignal): P
   // One queue for search, pagination and imports. Scryfall requests start at least 110 ms apart.
   const run = queue.catch(() => undefined).then(async () => {
     signal?.throwIfAborted()
-    if (Date.now() < cooldownUntil) throw Error('Scryfall is rate limiting requests. Please wait before trying again.')
+    if (Date.now() < cooldownUntil) throw new ScryfallRequestError('Scryfall is rate limiting requests. Please wait before trying again.',true,cooldownUntil)
     await new Promise(resolve => setTimeout(resolve, Math.max(0, lastStart + 110 - Date.now())))
     signal?.throwIfAborted(); lastStart = Date.now()
     const timeout = new AbortController()
@@ -86,17 +89,18 @@ async function request(path: string, init: RequestInit, signal?: AbortSignal): P
         const retryAfter = response.headers.get('Retry-After')
         const retryAt = retryAfter && /^\d+$/.test(retryAfter) ? Date.now() + Number(retryAfter) * 1000 : Date.parse(retryAfter || '')
         cooldownUntil = Math.max(Date.now() + 60000, Number.isFinite(retryAt) ? retryAt : 0)
-        throw Error('Scryfall is rate limiting requests. Please wait before trying again.')
+        throw new ScryfallRequestError('Scryfall is rate limiting requests. Please wait before trying again.',true,cooldownUntil)
       }
       if (response.status === 404) return null
       if (!response.ok) {
         const details = object(await response.json().catch(() => null))
-        throw Error(string(details.details) || `Scryfall request failed (${response.status}). Please try again.`)
+        throw new ScryfallRequestError(string(details.details) || `Scryfall request failed (${response.status}). Please try again.`,response.status>=500 || response.status===408)
       }
       return await response.json()
     } catch (e) {
       if (signal?.aborted) throw signal.reason
-      if (e instanceof TypeError || timeout.signal.aborted) throw Error('Could not reach Scryfall. Check your connection and try again.')
+      if (e instanceof TypeError || timeout.signal.aborted) throw new ScryfallRequestError('Could not reach Scryfall. Check your connection and try again.',true)
+      if(e instanceof SyntaxError)throw new ScryfallRequestError('Scryfall returned unreadable data. Please try again.',true)
       throw e
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort) }
   })
