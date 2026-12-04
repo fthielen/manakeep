@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { countCards, type CardList, type Library, type Stock, type WantedCard } from './data'
 import { acquireWanted, createList, deleteList, editWanted, removeWanted, renameList } from './lists'
 import type { CardInfo } from './scryfall'
 import CardImage from './CardImage'
+import { findCardDetails, indexCardDetails } from './card-details'
 
 export default function ListsPanel({ library, catalog, disabled, onChange, onFindCards, onOpenStock }: {
   library: Library; catalog: Record<string, CardInfo>; disabled: boolean
@@ -28,7 +29,8 @@ export default function ListsPanel({ library, catalog, disabled, onChange, onFin
   const opener = useRef<HTMLElement | null>(null)
   const list = library.lists.find(l => l.id === openId)
   const selected = list?.cards.find(c => c.id === selectedId)
-  const details = catalog[selected?.scryfallId || '']
+  const cardIndex = useMemo(() => indexCardDetails(Object.values(catalog)), [catalog])
+  const details = selected ? findCardDetails(selected, cardIndex) : undefined
   const entries = (l: CardList): (Stock | WantedCard)[] => l.kind === 'owned' ? library.stock.filter(c => c.listId === l.id) : l.cards
   const allCards = list ? entries(list) : []
   const visible = allCards.filter(c => (showProxies || !c.proxy) && `${c.name} ${c.set} ${c.collectorNumber}`.toLowerCase().includes(filter.toLowerCase().trim()))
@@ -77,7 +79,7 @@ export default function ListsPanel({ library, catalog, disabled, onChange, onFin
       <div className="card-grid">{visible.map(card => <button className="mini-card" key={card.id} onClick={e => {
         if (list.kind === 'owned') onOpenStock(card as Stock, e.currentTarget)
         else { opener.current = e.currentTarget; setSelectedId(card.id); setCount(card.quantity); setProxy(card.proxy); setFace(0); setAction(null); setError('') }
-      }}><div className="card-thumbnail"><CardImage card={catalog[card.scryfallId || '']} name={card.name} />{card.proxy && <b className="proxy-badge">Proxy</b>}</div><strong>{card.quantity} × {card.name}</strong><small>{card.set} #{card.collectorNumber}{card.foil ? ' · Foil' : ''}</small>{list.kind === 'unowned' && <small>Wanted · not owned</small>}</button>)}</div>
+      }}><div className="card-thumbnail"><CardImage card={findCardDetails(card, cardIndex)} name={card.name} />{card.proxy && <b className="proxy-badge">Proxy</b>}</div><strong>{card.quantity} × {card.name}</strong><small>{card.set} #{card.collectorNumber}{card.foil ? ' · Foil' : ''}</small>{list.kind === 'unowned' && <small>Wanted · not owned</small>}</button>)}</div>
       {!visible.length && <p className="helper">No matching cards in this view. Try clearing filters or Including proxies.</p>}
       <div className="list-delete"><button className="secondary" disabled={disabled} onClick={() => setDeleteReview(true)}>Delete list…</button>{deleteReview && <div className="remove-review"><p>{list.kind === 'owned' ? 'Delete this list? All its copies will remain owned and return to the unlisted general collection.' : 'Delete this wishlist and its wanted entries? Owned cards will not change.'}</p><button className="primary" disabled={disabled} onClick={async () => { if (await change(() => deleteList(library, list.id), 'List deleted. Owned quantities are unchanged.')) { setOpenId(null); setFilter(''); setDeleteReview(false) } }}>Confirm list deletion</button><button className="secondary" disabled={disabled} onClick={() => setDeleteReview(false)}>Keep list</button></div>}</div>
     </>}

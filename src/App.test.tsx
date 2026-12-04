@@ -24,3 +24,13 @@ describe('Stage 0 shell', () => {
     expect(screen.getByRole('link', { name: 'Scryfall' })).toHaveAttribute('href', 'https://scryfall.com')
   })
 })
+it('keeps Collection and Lists as dedicated pages with navigation only in the main menu', () => {
+  render(<App />)
+  const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+  for (const name of ['Collection', 'Lists']) {
+    fireEvent.click(within(nav).getByRole('button', { name }))
+    expect(screen.getAllByRole('button', { name })).toHaveLength(1)
+    expect(within(screen.getByRole('main')).queryByRole('button', { name: name === 'Collection' ? 'Lists' : 'Collection' })).not.toBeInTheDocument()
+  }
+  expect(nav.querySelectorAll('.nav-node')).toHaveLength(5)
+})

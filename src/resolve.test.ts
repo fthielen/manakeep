@@ -47,3 +47,33 @@ it('resolves wanted printings without creating owned copies or changing wanted q
   expect(result.library.lists[0].cards[0]).toMatchObject({ scryfallId: info.id, quantity: 2, proxy: true })
   expect(library.lists[0].cards[0].scryfallId).toBeNull()
 })
+it('checkpoints 1500 successful printings and resumes after a later network failure without redownloading them', async () => {
+  vi.mocked(lookupPrintings).mockReset()
+  const library = applyImport(emptyLibrary(), parseText(Array.from({ length: 1601 }, (_, i) => `1 Example ${i} (ABC) ${i}`).join('\n')).cards, 'collection', '')
+  const original = structuredClone(library), cached: Record<string, CardInfo> = {}
+  let batches = 0
+  vi.mocked(lookupPrintings).mockImplementation(async printings => {
+    if (++batches === 21) throw Error('Temporary network failure')
+    return printings.map(p => ({ ...info, id: `00000000-0000-0000-0000-${p.collectorNumber.padStart(12, '0')}`, name: p.name, collectorNumber: p.collectorNumber }))
+  })
+  const checkpoint = vi.fn(async (cards: CardInfo[]) => { for (const card of cards) cached[card.id] = card })
+  await expect(resolvePrintings(library, {}, new AbortController().signal, vi.fn(), checkpoint)).rejects.toThrow('Temporary network failure')
+  expect(Object.keys(cached)).toHaveLength(1500)
+  expect(checkpoint).toHaveBeenCalledTimes(20)
+  expect(library).toEqual(original)
+  vi.mocked(lookupPrintings).mockClear()
+  const resumed = await resolvePrintings(library, cached, new AbortController().signal, vi.fn(), checkpoint)
+  expect(vi.mocked(lookupPrintings).mock.calls.map(call => call[0].length)).toEqual([75, 26])
+  expect(vi.mocked(lookupPrintings).mock.calls[0][0][0].collectorNumber).toBe('1500')
+  expect(resumed.library.stock.every(card => card.scryfallId)).toBe(true)
+  expect(resumed.missing).toEqual([])
+  expect(library).toEqual(original)
+})
+it('keeps checkpointed metadata after cancellation without changing ownership', async () => {
+  vi.mocked(lookupPrintings).mockReset().mockResolvedValue([info])
+  const library = applyImport(emptyLibrary(), parseText('1 Example (ABC) 1').cards, 'collection', '')
+  const original = structuredClone(library), controller = new AbortController(), cached: CardInfo[] = []
+  await expect(resolvePrintings(library, {}, controller.signal, vi.fn(), async cards => { cached.push(...cards); controller.abort() })).rejects.toThrow()
+  expect(cached).toEqual([info])
+  expect(library).toEqual(original)
+})

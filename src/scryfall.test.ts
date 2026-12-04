@@ -65,7 +65,20 @@ it('enforces a cooldown on rate limiting without repeated requests', async () =>
   await expect(searchCards('x')).rejects.toThrow('rate limiting')
   expect(fetch).toHaveBeenCalledTimes(1)
 })
-it('rejects malformed or non-English card records', async () => {
+it('rejects malformed card records', async () => {
   const { normalizeCard } = await import('./scryfall')
-  for (const change of [{ id: 'invalid' }, { lang: 'ja' }, { collector_number: '' }]) expect(() => normalizeCard({ ...raw, ...change })).toThrow()
+  for (const change of [{ id: 'invalid' }, { lang: undefined }, { collector_number: '' }]) expect(() => normalizeCard({ ...raw, ...change })).toThrow()
+})
+it('keeps valid and non-English exact printings when one collection record is unsupported', async () => {
+  const foreign = { ...raw, id: '00000000-0000-0000-0000-000000000002', lang: 'ja', collector_number: '25' }
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: [raw, { ...raw, id: 'invalid' }, foreign] }))))
+  const { lookupPrintings } = await import('./scryfall')
+  const cards = await lookupPrintings([{ name: raw.name, set: 'ABC', collectorNumber: '24★', foil: true, scryfallId: null }])
+  expect(cards.map(c => c.id)).toEqual([raw.id, foreign.id])
+  expect(cards[1].language).toBe('ja')
+})
+it('does not discard a search page because of an unsupported record, while keeping search English-only', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: [raw, { ...raw, id: 'invalid' }, { ...raw, lang: 'ja' }], has_more: false, total_cards: 3 }))))
+  const { searchCards } = await import('./scryfall')
+  expect((await searchCards('Example')).cards.map(c => c.id)).toEqual([raw.id])
 })

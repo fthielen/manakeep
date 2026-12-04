@@ -28,19 +28,14 @@ export default function App() {
       <aside className="sidebar">
         <a className="brand" href={import.meta.env.BASE_URL} aria-label="ManaKeep home"><img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" /><span>ManaKeep</span></a>
         <nav aria-label="Main navigation">{tabs.map(tab => (
-          <button key={tab.name} aria-current={active.name === tab.name ? 'page' : undefined} onClick={() => setActive(tab)}><Icon name={tab.icon} /><span>{tab.name}</span></button>
+          <button key={tab.name} aria-current={active.name === tab.name ? 'page' : undefined} onClick={() => setActive(tab)}><span className="nav-node" aria-hidden="true"><Icon name={tab.icon} /></span><span>{tab.name}</span></button>
         ))}</nav>
 
       </aside>
       <main id="main-content">
         <header className="page-heading"><h1>{active.name}</h1><span className="app-name">ManaKeep</span></header>
-        {active.name !== 'Collection' && <div className="section-tabs">
-          <span><Icon name={active.icon} />{active.name}</span>
-          {active.name === 'Decks' && <span className="inactive-section">Explore</span>}
-          {active.name === 'Lists' && <button onClick={() => setActive(tabs[1])}><Icon name="collection" />Collection</button>}
-        </div>}
         {active.name === 'Decks' && <div className="search-toolbar"><div className="search-row"><Icon name="search" /><input aria-label={`Search ${active.name.toLowerCase()}`} placeholder="Search decks" disabled />{active.name === 'Decks' && <span className="view-label">DECKS</span>}</div><span className="dropdown" aria-hidden="true">▾</span></div>}
-        <LibraryPanel active={active.name} onLists={() => setActive(tabs[2])} onSearch={() => setActive(tabs[3])} />
+        <LibraryPanel active={active.name} onSearch={() => setActive(tabs[3])} />
         {active.name === 'Settings' && <section className="settings-info">
           <h2>Install ManaKeep</h2><p>On iPhone, open this app in Safari, tap Share, then Add to Home Screen. Open it once while online before trying it offline.</p>
           <h2>About</h2><p>ManaKeep is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.</p>

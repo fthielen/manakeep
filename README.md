@@ -6,7 +6,7 @@ A personal, local-first Magic: The Gathering collection and deck PWA. One user, 
 
 Stages 0–3 are complete. Built: the PWA shell, IndexedDB library, reviewed TXT imports, proxy copies, JSON backups, Scryfall printing search, artwork and card details, exact import resolution, adding/removing owned copies, and owned/unowned lists with quantity-safe moves and acquisition. GitHub sync and credentials were deferred by agreement. Prices, deck assignment, deck editing and additional import/export formats remain later stages.
 
-The visual reference is the user's iPhone ManaBox screenshots: near-black surfaces, mint selected states, pill search bars, a two-column mobile deck grid and three-column card thumbnails. Imported decklists now populate the deck grid. Card thumbnails display Scryfall artwork after search or exact lookup; unresolved or unavailable images retain text placeholders. Personal screenshot content and collection exports must not be copied into this public repository.
+The visual reference is the user's iPhone ManaBox screenshots: near-black surfaces, mint selected states, pill search bars, five connected mana-colour navigation dots, a two-column mobile deck grid and three-column card thumbnails. Imported decklists now populate the deck grid. Card thumbnails display Scryfall artwork after search or exact lookup; unresolved or unavailable images retain text placeholders. Personal screenshot content and collection exports must not be copied into this public repository.
 
 ### Stage 1 workflow
 
@@ -37,7 +37,7 @@ The working name is **ManaKeep**. Other name ideas: Folio, Manafolio, Cardkeep.
 
 - **Search:** enter a card name or Scryfall query, then submit. Results show individual English printings with set and collector number. Use **Load more printings** for additional pages. Open a printing to read its rules and view its image; double-faced printings have **Show other face**. Select quantity, Nonfoil/Foil and Proxy before **Add to collection**. Supported finishes are offered by the printing; etched-only printings cannot be added as regular foil.
 - **Collection:** filter the current overview by name, set, collector number or cached type. Open a card for details, Proxy changes or removal. Removal uses the selected number of copies and a separate confirmation; imported decklists remain unchanged. Identical unassigned copies added from search combine only when printing, finish and proxy status match.
-- **Imported cards:** use **Load artwork & details** in Collection or Settings. Exact set/collector numbers are looked up in batches of at most 75 with one shared request queue (at least 110 ms between API requests). A match also requires a matching card/front-face name, supported finish, and any already-recorded Scryfall ID. Unmatched entries are listed and kept as imported. No quantities, proxy flags, locations, or printings are silently replaced. Lookup can be cancelled; a failed/cancelled lookup leaves the library unchanged.
+- **Imported cards:** use **Load artwork & details** in Collection or Settings. Exact set/collector numbers are looked up in batches of at most 75 with one shared request queue (at least 110 ms between API requests). A match also requires a matching card/front-face name, supported finish, and any already-recorded Scryfall ID. Unmatched entries are listed and kept as imported. No quantities, proxy flags, locations, or printings are silently replaced. Lookup can be cancelled. Every successful batch is cached immediately and can display artwork before the final Scryfall IDs are saved. A later network failure or cancellation keeps that metadata for retry, while owned quantities, proxies and locations remain unchanged. Retry skips exact printings already cached; missing or unsupported printings remain listed and can be retried later. One malformed record is skipped rather than discarding the other cards in its batch. Exact imported printings can use valid non-English records; search results remain English-only.
 - **Deck artwork:** imported deck tiles use the commander's art when available, otherwise the first card. Decklist rows display printing thumbnails after lookup. This is display only; assigning physical cards still comes later.
 
 Search requires a connection. Local collection filtering, saved quantities/proxies, and previously cached details work offline. Metadata is kept in a separate disposable IndexedDB cache; prices and full API responses are discarded. The production service worker caches viewed Scryfall images (up to 300 for 30 days), with a text fallback if an image is unavailable. Artwork that has not been viewed or has been evicted is not guaranteed offline. JSON backups preserve Scryfall IDs but exclude metadata, artwork, and prices; use lookup again after restoring on a new device. Storage/cache failures and stale-tab writes are reported instead of pretending a save succeeded.
@@ -88,7 +88,7 @@ The Vite base, manifest ID, scope and start URL use `/manakeep/`. Update them to
 ### iPhone
 
 - Open the Pages URL in Safari. Confirm Decks opens first, with readable text and no horizontal scrolling.
-- Confirm near-black surfaces, mint selected icons, compact section tabs, and readable card thumbnails.
+- Confirm near-black surfaces, five connected mana-colour navigation dots, a round selected state, and readable card thumbnails. Collection and Lists have their own pages without duplicate cross-links.
 - Tap all five bottom tabs. Check the selected tab and heading change, and the tab bar clears the home indicator.
 - In Safari choose **Share → Add to Home Screen** (enable **Open as Web App** if offered). Confirm the ManaKeep icon and name.
 - Launch from the home screen. Confirm the app opens standalone and content clears the notch.
@@ -167,6 +167,17 @@ Automated Stage 2 tests cover normalized metadata, exact matching, batching/canc
 
 Stage 3 logic/UI/storage tests cover conservation of owned quantities, exclusive list membership, invalid moves, proxy/foil separation, explicit acquisition, safe deletion, schema migration and backup validation. Production-browser checks exercise phone/laptop flows, version 1 restore, live search into a wishlist through the existing TLS-verified proxy transport, backup round-trips, offline list edits/reload and overflow. Physical iPhone Safari/Files/keyboard/safe-area checks remain manual.
 
+## Artwork recovery and navigation verification
+
+Scryfall's live API includes newly available sets and printings. ManaKeep does not require downloading a complete card database before lookup. Printings not yet in Scryfall remain as imported; retry later without reimporting your collection. API lookup downloads metadata and image URLs; actual image files load when viewed and use the bounded image cache described above.
+
+The artwork recovery fix isolates unsupported records, accepts exact non-English printings, checkpoints each batch and uses exact cached metadata to display images even before the final ID update. Completed lookup still saves IDs through the existing revision-checked transaction. There is no storage reset or schema change. Collection and Lists use only the main five-destination navigation, whose connected coloured dots replace the overlapping selected-icon shadows.
+
+- **iPhone:** close and reopen the Home Screen app to load the update. Keep existing website data. In Collection, tap Load artwork & details. Verify images appear during lookup. Cancel and retry; downloaded details should be reused. Inspect any unmatched list, the five connected dots, selected state, safe areas, and dedicated Collection/Lists pages.
+- **Laptop:** repeat lookup/cancel/retry, reload during recovery, and verify quantities/proxies/list/deck membership are unchanged. Resize from narrow phone to desktop widths; check keyboard focus, a single navigation route per destination, round selected dots, and no horizontal overflow.
+
+Regression tests simulate a failure after 1,500 successful lookups in a 1,601-printing library, reload the page, then retry only the remaining 101. They include a valid foreign-language printing and a malformed record, verifying that valid artwork and inventory are preserved while the malformed entry remains unmatched. Navigation is checked at 320, 375, 390, 430, 768 and 1440 px. Physical iPhone safe areas and Home Screen update pickup remain manual checks.
+
 ## Stage boundaries
 
 Stop after each stage, commit it separately, provide manual checks, and wait for confirmation before starting the next.
@@ -194,6 +205,7 @@ Write logic tests alongside each stage. Prices belong in a device cache, never t
 - `src/resolve.ts`: batched import resolution without ownership changes.
 - `src/SearchPanel.tsx`, `src/CardImage.tsx`: printing search, details, additions and artwork fallbacks.
 - `src/catalog.ts`: disposable card metadata cache.
+- `src/card-details.ts`: indexed exact-printing matches for checkpointed artwork and retry.
 - `src/scryfall.test.ts`, `src/resolve.test.ts`, `src/SearchPanel.test.tsx`: Stage 2 tests.
 - `src/data.test.ts`, `src/storage.test.ts`, `src/LibraryPanel.test.tsx`: Stage 1 tests using synthetic data.
 - `src/styles.css`: responsive layout and iPhone safe areas.

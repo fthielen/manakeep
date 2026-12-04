@@ -1,7 +1,7 @@
 import { type Printing } from './data'
 
 export interface CardInfo {
-  id: string; name: string; set: string; setName: string; collectorNumber: string
+  id: string; name: string; set: string; setName: string; collectorNumber: string; language?: string
   finishes: string[]; type: string; text: string; mana: string
   faces: { name: string; image: string | null; art: string | null }[]
   url: string
@@ -14,10 +14,13 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 function imageUrl(x: unknown) {
   try { const url = new URL(string(x)); return url.protocol === 'https:' && url.hostname === 'cards.scryfall.io' ? url.href : null } catch { return null }
 }
+class UnsupportedCardRecord extends Error {
+  constructor() { super('Scryfall returned an unsupported card record.') }
+}
 // Deliberately whitelist fields: no prices or entire API responses enter library backups/cache.
 export function normalizeCard(input: unknown): CardInfo {
   const c = object(input)
-  if (!uuid.test(string(c.id)) || !string(c.name) || !string(c.set) || !string(c.collector_number) || c.lang !== 'en') throw Error('Scryfall returned an unsupported card record.')
+  if (!uuid.test(string(c.id)) || !string(c.name) || !string(c.set) || !string(c.collector_number) || !string(c.lang)) throw new UnsupportedCardRecord()
   const face = (input: unknown) => {
     const f = object(input), images = object(f.image_uris)
     return { name: string(f.name), image: imageUrl(images.normal), art: imageUrl(images.art_crop) }
@@ -25,12 +28,21 @@ export function normalizeCard(input: unknown): CardInfo {
   const faces = object(c.image_uris).normal ? [face(c)] : (Array.isArray(c.card_faces) ? c.card_faces.map(face) : [face(c)])
   const printedFaces = Array.isArray(c.card_faces) ? c.card_faces.map(object) : []
   return {
-    id: string(c.id), name: string(c.name), set: string(c.set).toUpperCase(), setName: string(c.set_name), collectorNumber: string(c.collector_number),
+    id: string(c.id), language: string(c.lang), name: string(c.name), set: string(c.set).toUpperCase(), setName: string(c.set_name), collectorNumber: string(c.collector_number),
     finishes: Array.isArray(c.finishes) ? c.finishes.filter((x): x is string => typeof x === 'string') : [],
     type: string(c.type_line), text: string(c.oracle_text) || printedFaces.map(f => `${string(f.name)}\n${string(f.oracle_text)}`).join('\n\n'),
     mana: string(c.mana_cost) || printedFaces.map(f => string(f.mana_cost)).filter(Boolean).join(' // '), faces,
     url: `https://scryfall.com/search?q=${encodeURIComponent('id:' + string(c.id))}`,
   }
+}
+// A malformed or unavailable printing must not discard the valid cards in its batch.
+function normalizeRecords(records: unknown[]) {
+  const cards: CardInfo[] = []
+  for (const record of records) {
+    try { cards.push(normalizeCard(record)) }
+    catch (e) { if (!(e instanceof UnsupportedCardRecord)) throw e }
+  }
+  return cards
 }
 export function matchesPrinting(p: Printing, c: CardInfo) {
   const name = (s: string) => s.split(' // ')[0].normalize('NFC').trim().toLowerCase()
@@ -86,12 +98,12 @@ export async function searchCards(query: string, next?: string | null, signal?: 
   if (result === null) return { cards: [], next: null, total: 0 }
   const body = object(result)
   if (!Array.isArray(body.data)) throw Error('Scryfall returned invalid search results.')
-  return { cards: body.data.map(normalizeCard), total: typeof body.total_cards === 'number' ? body.total_cards : body.data.length, next: body.has_more && typeof body.next_page === 'string' ? body.next_page : null }
+  return { cards: normalizeRecords(body.data).filter(card => card.language === 'en'), total: typeof body.total_cards === 'number' ? body.total_cards : body.data.length, next: body.has_more && typeof body.next_page === 'string' ? body.next_page : null }
 }
 export async function lookupPrintings(printings: Printing[], signal?: AbortSignal): Promise<CardInfo[]> {
   if (!printings.length) return []
   if (printings.length > 75) throw Error('Look up at most 75 printings at a time.')
   const result = object(await request(`${API}/cards/collection`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identifiers: printings.map(p => ({ set: p.set.toLowerCase(), collector_number: p.collectorNumber })) }) }, signal))
   if (!Array.isArray(result.data)) throw Error('Scryfall returned invalid printing results.')
-  return result.data.map(normalizeCard)
+  return normalizeRecords(result.data)
 }
