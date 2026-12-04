@@ -34,7 +34,6 @@ export default function App() {
       </aside>
       <main id="main-content">
         <header className="page-heading"><h1>{active.name}</h1><span className="app-name">ManaKeep</span></header>
-        {active.name === 'Decks' && <div className="search-toolbar"><div className="search-row"><Icon name="search" /><input aria-label={`Search ${active.name.toLowerCase()}`} placeholder="Search decks" disabled />{active.name === 'Decks' && <span className="view-label">DECKS</span>}</div><span className="dropdown" aria-hidden="true">▾</span></div>}
         <LibraryPanel active={active.name} onSearch={() => setActive(tabs[3])} />
         {active.name === 'Settings' && <section className="settings-info">
           <h2>Install ManaKeep</h2><p>On iPhone, open this app in Safari, tap Share, then Add to Home Screen. Open it once while online before trying it offline.</p>

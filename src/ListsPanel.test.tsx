@@ -35,7 +35,7 @@ it('opens owned entries with proxy filtering and routes Find cards to the select
   expect(screen.queryByRole('button', { name: /2 × Example Card/ })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('checkbox', { name: 'Including proxies' }))
   fireEvent.click(screen.getByRole('button', { name: /2 × Example Card/ }))
-  expect(onOpenStock).toHaveBeenCalledWith(expect.objectContaining({ proxy: true, listId: library.lists[0].id }), expect.any(HTMLElement))
+  expect(onOpenStock).toHaveBeenCalledWith(expect.objectContaining({ proxy: true, listId: library.lists[0].id }), expect.any(HTMLElement), expect.any(Array))
   fireEvent.click(screen.getByRole('button', { name: 'Find cards for this list' }))
   expect(onFindCards).toHaveBeenCalledWith(library.lists[0].id)
 })

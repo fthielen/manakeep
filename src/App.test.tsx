@@ -6,7 +6,7 @@ describe('Stage 0 shell', () => {
   it('starts on Decks and exposes all five destinations', () => {
     render(<App />)
     expect(screen.getByRole('heading', { name: 'Decks', level: 1 })).toBeVisible()
-    expect(screen.getAllByRole('button')).toHaveLength(5)
+    expect(within(screen.getByRole('navigation')).getAllByRole('button')).toHaveLength(5)
     expect(screen.getByRole('button', { name: 'Decks' })).toHaveAttribute('aria-current', 'page')
   })
   it('switches destinations and marks only the active one', () => {

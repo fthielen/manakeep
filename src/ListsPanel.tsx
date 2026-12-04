@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { countCards, type CardList, type Library, type Stock, type WantedCard } from './data'
 import { acquireWanted, createList, deleteList, editWanted, removeWanted, renameList } from './lists'
 import type { CardInfo } from './scryfall'
 import CardImage from './CardImage'
+import CardPreview from './CardPreview'
 import { findCardDetails, indexCardDetails } from './card-details'
 
 export default function ListsPanel({ library, catalog, disabled, onChange, onFindCards, onOpenStock }: {
   library: Library; catalog: Record<string, CardInfo>; disabled: boolean
   onChange: (next: Library, message: string) => Promise<boolean>
   onFindCards: (listId: string) => void
-  onOpenStock: (card: Stock, opener: HTMLElement) => void
+  onOpenStock: (card: Stock, opener: HTMLElement, ids?: string[]) => void
 }) {
   const [name, setName] = useState('')
   const [kind, setKind] = useState<'owned' | 'unowned'>('owned')
@@ -23,22 +24,14 @@ export default function ListsPanel({ library, catalog, disabled, onChange, onFin
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [count, setCount] = useState(1)
   const [proxy, setProxy] = useState(false)
-  const [face, setFace] = useState(0)
   const [action, setAction] = useState<'remove' | 'acquire' | null>(null)
-  const dialog = useRef<HTMLDialogElement>(null)
-  const opener = useRef<HTMLElement | null>(null)
   const list = library.lists.find(l => l.id === openId)
   const selected = list?.cards.find(c => c.id === selectedId)
   const cardIndex = useMemo(() => indexCardDetails(Object.values(catalog)), [catalog])
-  const details = selected ? findCardDetails(selected, cardIndex) : undefined
   const entries = (l: CardList): (Stock | WantedCard)[] => l.kind === 'owned' ? library.stock.filter(c => c.listId === l.id) : l.cards
   const allCards = list ? entries(list) : []
   const visible = allCards.filter(c => (showProxies || !c.proxy) && `${c.name} ${c.set} ${c.collectorNumber}`.toLowerCase().includes(filter.toLowerCase().trim()))
   const validCount = Number.isSafeInteger(count) && count >= 1 && count <= 100000
-  useEffect(() => {
-    if (selected) dialog.current?.showModal()
-    else { if (dialog.current?.open) dialog.current.close(); opener.current?.focus() }
-  }, [selectedId, Boolean(selected)])
   // Restoring a backup in another screen remounts this view; missing entries cannot be edited.
   async function change(update: () => Library, message: string) {
     if (disabled) return false
@@ -77,14 +70,13 @@ export default function ListsPanel({ library, catalog, disabled, onChange, onFin
       <div className="list-filters"><label>Filter list cards<input type="search" value={filter} onChange={e => setFilter(e.target.value)} /></label><label className="inline-switch"><input type="checkbox" checked={showProxies} onChange={e => setShowProxies(e.target.checked)} />Including proxies</label></div>
       <p className="helper">{countCards(allCards.filter(c => showProxies || !c.proxy))} {list.kind === 'owned' ? 'owned' : 'wanted'} copies{showProxies ? ' including proxies' : ' excluding proxies'}</p>
       <div className="card-grid">{visible.map(card => <button className="mini-card" key={card.id} onClick={e => {
-        if (list.kind === 'owned') onOpenStock(card as Stock, e.currentTarget)
-        else { opener.current = e.currentTarget; setSelectedId(card.id); setCount(card.quantity); setProxy(card.proxy); setFace(0); setAction(null); setError('') }
+        if (list.kind === 'owned') onOpenStock(card as Stock, e.currentTarget, visible.map(c => c.id))
+        else { setSelectedId(card.id); setCount(card.quantity); setProxy(card.proxy); setAction(null); setError('') }
       }}><div className="card-thumbnail"><CardImage card={findCardDetails(card, cardIndex)} name={card.name} />{card.proxy && <b className="proxy-badge">Proxy</b>}</div><strong>{card.quantity} × {card.name}</strong><small>{card.set} #{card.collectorNumber}{card.foil ? ' · Foil' : ''}</small>{list.kind === 'unowned' && <small>Wanted · not owned</small>}</button>)}</div>
       {!visible.length && <p className="helper">No matching cards in this view. Try clearing filters or Including proxies.</p>}
       <div className="list-delete"><button className="secondary" disabled={disabled} onClick={() => setDeleteReview(true)}>Delete list…</button>{deleteReview && <div className="remove-review"><p>{list.kind === 'owned' ? 'Delete this list? All its copies will remain owned and return to the unlisted general collection.' : 'Delete this wishlist and its wanted entries? Owned cards will not change.'}</p><button className="primary" disabled={disabled} onClick={async () => { if (await change(() => deleteList(library, list.id), 'List deleted. Owned quantities are unchanged.')) { setOpenId(null); setFilter(''); setDeleteReview(false) } }}>Confirm list deletion</button><button className="secondary" disabled={disabled} onClick={() => setDeleteReview(false)}>Keep list</button></div>}</div>
     </>}
-    <dialog ref={dialog} onCancel={e => { e.preventDefault(); if (!disabled) setSelectedId(null) }} aria-labelledby="wanted-card-title">{selected && list && <>
-      <h2 id="wanted-card-title">{selected.name}</h2><div className="detail-image"><CardImage card={details} name={selected.name} face={face} /></div>{details && details.faces.length > 1 && <button className="secondary" onClick={() => setFace((face + 1) % details.faces.length)}>Show other face</button>}
+    <CardPreview items={visible.map(c => ({ key: c.id, name: c.name, card: findCardDetails(c, cardIndex) }))} selectedKey={selected?.id || null} onSelect={id => { const card = list?.cards.find(c => c.id === id); if (card) { setSelectedId(id); setCount(card.quantity); setProxy(card.proxy); setAction(null); setError('') } }} onClose={() => setSelectedId(null)} busy={disabled}>{selected && list && <><h2 id="wanted-card-title">{selected.name}</h2>
       <p>Wanted · {selected.set} #{selected.collectorNumber}{selected.foil ? ' · Foil' : ''}</p><label>Wanted quantity<input type="number" min="1" max="100000" value={count} disabled={disabled} onChange={e => { setCount(Number(e.target.value)); setAction(null) }} /></label><label className="proxy-toggle"><input type="checkbox" role="switch" checked={proxy} disabled={disabled} onChange={e => { setProxy(e.target.checked); setAction(null) }} />Proxy</label>
       <p className="helper">Save sets this entry's wanted quantity and proxy status. No owned copies are added.</p>
       {error && <p role="alert" className="error-message">{error}</p>}
@@ -93,6 +85,6 @@ export default function ListsPanel({ library, catalog, disabled, onChange, onFin
       <button className="secondary" disabled={disabled || !validCount || count > selected.quantity} onClick={() => setAction('remove')}>Remove wanted copies…</button>
       {action && <div className="remove-review"><p>{action === 'acquire' ? `Record ${count} ${selected.proxy ? 'proxy' : 'real'} copies as owned in General collection and reduce this wishlist by the same amount?` : `Remove ${count} wanted copies? Your owned collection will not change.`}</p><button className="primary" disabled={disabled || !validCount || count > selected.quantity} onClick={async () => { if (await change(() => action === 'acquire' ? acquireWanted(library, list.id, selected.id, count) : removeWanted(library, list.id, selected.id, count), action === 'acquire' ? 'Acquired copies recorded in General collection.' : 'Wanted copies removed.')) setSelectedId(null) }}>{action === 'acquire' ? 'Confirm acquired copies' : 'Confirm wanted removal'}</button><button className="secondary" disabled={disabled} onClick={() => setAction(null)}>Cancel</button></div>}
       <button className="secondary" disabled={disabled} onClick={() => setSelectedId(null)}>Close</button>
-    </>}</dialog>
+    </>}</CardPreview>
   </section>
 }

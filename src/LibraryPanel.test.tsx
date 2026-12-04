@@ -47,6 +47,7 @@ it('requires confirmation to remove only the chosen copies and keeps cancelled r
   fireEvent.click(screen.getByRole('button', { name: /2 × Example/ }))
   const detail = within(screen.getByRole('dialog'))
   fireEvent.change(detail.getByLabelText('Copies to change'), { target: { value: '1' } })
+  fireEvent.click(detail.getByText('More card actions'))
   fireEvent.click(detail.getByRole('button', { name: 'Remove copies…' }))
   expect(detail.getByText('Remove 1 owned copies from your library? This does not change imported decklists.')).toBeVisible()
   fireEvent.click(detail.getByRole('button', { name: 'Keep copies' }))

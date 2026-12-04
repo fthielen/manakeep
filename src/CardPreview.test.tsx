@@ -1,0 +1,35 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import { expect, it, vi } from 'vitest'
+import CardPreview from './CardPreview'
+const items = [{ key: 'a', name: 'Alpha' }, { key: 'b', name: 'Beta' }]
+it('provides neighboring cards, keyboard navigation, and background-only dismissal', () => {
+  const select = vi.fn(), close = vi.fn()
+  const { rerender } = render(<CardPreview items={items} selectedKey="a" onSelect={select} onClose={close}><button>Action</button></CardPreview>)
+  const dialog = screen.getByRole('dialog')
+  fireEvent.click(screen.getByRole('button', { name: 'Next card' }))
+  expect(select).toHaveBeenLastCalledWith('b')
+  fireEvent.keyDown(dialog, { key: 'ArrowRight' })
+  expect(select).toHaveBeenLastCalledWith('b')
+  fireEvent.click(screen.getByRole('button', { name: 'Action' }))
+  expect(close).not.toHaveBeenCalled()
+  fireEvent.click(dialog)
+  expect(close).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Close card preview' }))
+  expect(close).toHaveBeenCalledTimes(2)
+  rerender(<CardPreview items={items} selectedKey="b" onSelect={select} onClose={close}><input aria-label="Quantity" /></CardPreview>)
+  fireEvent.keyDown(screen.getByLabelText('Quantity'), { key: 'ArrowLeft' })
+  expect(select).toHaveBeenCalledTimes(2)
+  fireEvent.keyDown(dialog, { key: 'ArrowLeft' })
+  expect(select).toHaveBeenLastCalledWith('a')
+})
+it('locks navigation and dismissal during a save, restores focus and body scroll afterwards', () => {
+  const close = vi.fn(), select = vi.fn()
+  const { rerender } = render(<CardPreview items={items} selectedKey="a" onSelect={select} onClose={close} busy><p>Actions</p></CardPreview>)
+  fireEvent.click(screen.getByRole('dialog'))
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowRight' })
+  expect(close).not.toHaveBeenCalled(); expect(select).not.toHaveBeenCalled()
+  expect(document.body.style.overflow).toBe('hidden')
+  rerender(<CardPreview items={items} selectedKey={null} onSelect={select} onClose={close}><p /></CardPreview>)
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(document.body.style.overflow).toBe('')
+})
