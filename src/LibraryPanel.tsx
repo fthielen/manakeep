@@ -66,16 +66,19 @@ export default function LibraryPanel({ active, onSearch }: { active: string; onS
     try { await saveCatalog(cards); setCacheWarning('') }
     catch (e) { setCacheWarning(e instanceof Error ? e.message : 'Card cache unavailable.') }
   }
-  async function loadDetails() {
+  async function loadDetails(deckId?: string) {
     if (!ready || busyRef.current) return
     busyRef.current = true; setBusy(true); setResolving(true); setError(''); setNotice(''); setMissing([])
     resolveAbort.current = new AbortController()
     const signal = resolveAbort.current.signal
     setProgress('Looking up exact printings…')
     try {
-      const result = await resolvePrintings(library, catalog, signal, (done, total) => setProgress(`Looked up ${done} of ${total} remaining printings…`), cacheCards)
+      const targetDeck = library.decks.find(d => d.id === deckId)
+      const target = targetDeck ? { ...emptyLibrary(), decks: [targetDeck] } : library
+      const result = await resolvePrintings(target, targetDeck ? {} : catalog, signal, (done, total) => setProgress(`Looked up ${done} of ${total} remaining printings…`), cacheCards)
       signal.throwIfAborted()
-      const saved = await saveLibrary(result.library, library.revision)
+      const updated = targetDeck ? { ...library, decks: library.decks.map(d => d.id === targetDeck.id ? result.library.decks[0] : d) } : result.library
+      const saved = await saveLibrary(updated, library.revision)
       setLibrary(saved)
       setMissing([...new Set(result.missing.map(p => `${p.name} (${p.set}) ${p.collectorNumber}${p.foil ? ' · Foil' : ''}`))])
       setNotice('Card details saved. Quantities, locations and proxy settings are unchanged.')
@@ -128,7 +131,7 @@ export default function LibraryPanel({ active, onSearch }: { active: string; onS
       <label className="collection-filter">Search collection<input type="search" value={filter} onChange={e => setFilter(e.target.value)} placeholder="Name, set, number or type" /></label>
       {!cards.length ? <div className="empty-state"><h2>No cards in this view</h2><p>Add cards from Search or import in Settings. Try clearing filters; proxies appear under Including proxies.</p></div> : <div className="card-grid">{cards.map(card => <button className="mini-card" key={card.id} onClick={() => selectStock(card, cards.map(c => c.id))}><div className="card-thumbnail"><CardImage card={detailsFor(card)} name={card.name} />{card.proxy && <b className="proxy-badge">Proxy</b>}</div><strong>{card.quantity} × {card.name}</strong><small>{card.set} #{card.collectorNumber}{card.foil ? ' · Foil' : ''}</small><small>{!detailsFor(card) && 'Unresolved · '}{card.deckId ? library.decks.find(d => d.id === card.deckId)?.name : card.listId ? library.lists.find(l => l.id === card.listId)?.name : 'General collection'}</small></button>)}</div>}
     </>}
-    {active === 'Decks' && <DecksPanel library={library} disabled={!ready || busy} detailsFor={detailsFor} onChange={commit} onFindCards={id => { setSearchDeckId(id); setSearchListId(''); onSearch?.() }} onOpenStock={selectStock} />}
+    {active === 'Decks' && <DecksPanel library={library} disabled={!ready || busy} onRefresh={id => void loadDetails(id)} detailsFor={detailsFor} onChange={commit} onFindCards={id => { setSearchDeckId(id); setSearchListId(''); onSearch?.() }} onOpenStock={selectStock} />}
     {active === 'Settings' && <section className="data-settings">
       <ImportExportPanel library={library} disabled={!ready || busy} onChange={commit} />
       <h2>Backup</h2><p className="helper">This library lives in this browser on this device. Export regular backups before clearing browser data or switching devices. JSON backups preserve quantities, foil, proxies, lists, and decklists. Prices are never included.</p>

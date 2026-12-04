@@ -91,3 +91,12 @@ it('looks up imported known IDs directly, preserving exact language editions', a
   expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({identifiers:[{id:raw.id}]})
   expect(matchesPrinting(printing,result[0])).toBe(true)
 })
+it('whitelists timestamped rules, canonical identity, DFC front eligibility and Game Changer data, keeping missing fields unknown', async () => {
+  const { normalizeCard } = await import('./scryfall')
+  const result = normalizeCard({ ...raw, oracle_id: raw.id, cmc: 3, color_identity: ['G', 'U'], game_changer: true, legalities: { commander: 'legal', vintage: 'restricted', other: 'sensitive' }, keywords: ['Partner'], card_faces: [{ type_line: 'Legendary Creature — Human', oracle_text: 'Partner', power: '3', toughness: '2' }] })
+  expect(result.rules).toMatchObject({ oracleId: raw.id, manaValue: 3, colorIdentity: ['G', 'U'], gameChanger: true, frontType: 'Legendary Creature — Human', frontText: 'Partner', power: '3', toughness: '2', legalities: { commander: 'legal', vintage: 'restricted' } })
+  expect(Number.isFinite(Date.parse(result.rules!.fetchedAt))).toBe(true)
+  expect(result.rules!.legalities).not.toHaveProperty('other')
+  expect(normalizeCard(raw).rules).toMatchObject({ manaValue: null, colorIdentity: null, gameChanger: null })
+  expect(JSON.stringify(result)).not.toContain('prices')
+})

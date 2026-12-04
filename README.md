@@ -2,9 +2,9 @@
 
 A personal, local-first Magic: The Gathering collection and deck PWA. One user, no accounts. App code is public; collection data and credentials must never be committed here.
 
-## Current stage: 5 — deck binding and card preview
+## Current stage: 6 — deck stats, format checks and bracket guidance
 
-Stages 0–5 are complete. Built: the PWA shell, IndexedDB library, reviewed TXT imports, proxy copies, JSON backups, Scryfall printing search, artwork and card details, exact import resolution, adding/removing owned copies, and owned/unowned lists with quantity-safe moves and acquisition, plus reviewed ManaBox-style CSV and printing-specific TXT import/export. GitHub sync and credentials were deferred by agreement. Deck creation/editing, quantity-safe physical binding, real/proxy coverage and swipeable card previews are also built. Statistics, legality, prices and performance polish remain later stages.
+Stages 0–6 are complete. Built: the PWA shell, IndexedDB library, reviewed TXT imports, proxy copies, JSON backups, Scryfall printing search, artwork and card details, exact import resolution, adding/removing owned copies, and owned/unowned lists with quantity-safe moves and acquisition, plus reviewed ManaBox-style CSV and printing-specific TXT import/export. GitHub sync and credentials were deferred by agreement. Deck creation/editing, quantity-safe physical binding, real/proxy coverage and swipeable card previews are also built. Deck stats, basic format checks and current Commander bracket guidance are also built. Prices and performance polish remain Stage 7.
 
 The visual reference is the user's iPhone ManaBox screenshots: near-black surfaces, mint selected states, pill search bars, five connected mana-colour navigation dots, a two-column mobile deck grid and three-column card thumbnails. Imported decklists now populate the deck grid. Card thumbnails display Scryfall artwork after search or exact lookup; unresolved or unavailable images retain text placeholders. Personal screenshot content and collection exports must not be copied into this public repository.
 
@@ -86,7 +86,7 @@ Import/export is processed locally and works offline; no file content is sent to
 
 ## Stage 5 workflow
 
-1. **Decks → New deck name → Create deck** creates an empty plan. Search decks by name, open one, and use **Find cards for this deck** to select exact printings in Search. **Add to deck plan** adds requirements only; it never creates owned copies. A printing can be marked Commander under **Edit deck plan**. Commander designation is descriptive; legality checks arrive in Stage 6.
+1. **Decks → New deck name → Create deck** creates an empty plan. Search decks by name, open one, and use **Find cards for this deck** to select exact printings in Search. **Add to deck plan** adds requirements only; it never creates owned copies. A printing can be marked Commander under **Edit deck plan**. Commander designation feeds Stage 6 format checks; it does not change ownership.
 2. In **Collection**, open a card and choose **Copies to change → Bind to deck → Bind existing copies**. This moves actual copies, preserving edition, finish and Proxy status. Partial binding splits a stack. The bound portion leaves General collection and its owned list; All collection still counts each real copy once. Binding more copies than the current plan requires grows that printing's main-board requirement to include them. Save any Proxy change before binding.
 3. Alternatively, open a planned card inside a deck and choose an **Available copies** stack and quantity. Only available copies of that exact set, collector number and finish are offered. Known Scryfall IDs must also agree. Copies in another deck cannot be reused until released. Different editions are never silently substituted: add the desired exact printing to the plan explicitly.
 4. Decks display planned quantities, real bound copies, proxy bound copies and unfilled slots. Proxies fill slots separately and never count as real ownership. Available General copies are not treated as bound until you assign them. Commander/main entries consume a physical stack only once. **Bound physical copies** includes any surplus created by reducing a plan.
@@ -111,6 +111,41 @@ Schema version 2 and version 1 backup migration are unchanged. JSON preserves in
 - Rename and search decks, cancel then confirm deletion, and check released copies remain owned. Verify JSON backup/restore preserves plans, binding and proxies. Existing stale-tab protection should reject an older tab's edit until reload.
 
 Automated Chromium checks emulate phone sizes and touch gestures; Safari/Home Screen gestures, safe areas and Files downloads still need the physical-iPhone checklist.
+
+## Stage 6 workflow
+
+Open a deck and expand **Deck stats & checks**. Analysis uses the **planned quantities**, including commanders, so binding, releasing or marking physical copies as Proxy does not change the deck’s spell composition. No ownership or plan quantities are changed by analysis. All views work with cached data offline.
+
+- **Refresh deck data** explicitly fetches exact printings for this deck through the existing queued Scryfall collection API (75 identifiers per request). This adds a small whitelist of rules data to the disposable card cache: mana value, combined color identity, supported format legalities, Game Changer flag, Oracle ID, front-face type/text, keywords and power/toughness, plus download time. Unknown fields stay unknown. Artwork-only caches from earlier stages remain readable; refresh each deck to obtain the extra data. A failed refresh retains downloaded batches and previous ownership. A refresh also resolves exact deck-plan Scryfall IDs, without changing editions or quantities.
+- **Stats** show a quantity-weighted nonland mana curve (7+ grouped), average mana value of known nonlands, front-face types and color identity distribution. Multitype/multicolor cards can contribute to several categories. Lands are excluded from the curve/average; unknown copies are disclosed. Scryfall’s mana value handles X and double-faced cards. This does not predict mana production or gameplay performance.
+- **Format checks** offer Commander, Standard, Modern, Pioneer, Legacy, Vintage and Pauper. The selector is a session-only analysis preference, not a saved deck format. Checks cover card legality, main-deck size and copy limits across canonical English Oracle names, regardless of edition/finish/language. Basic lands and recognized explicit any-number/numeric copy exceptions are honored. Vintage restricted cards use a one-copy limit. Sideboards, companions, Limited/Brawl and tournament registration are not modeled.
+- **Commander checks** include exactly 100 cards including commanders, commander quantity/eligibility, combined color identity, basic-land-type restrictions and singleton exceptions. Legendary creatures, legendary Vehicles, Spacecraft with power/toughness and explicit commander permission are recognized. Supported pairs include Partner, named Partner with, Friends forever, Choose a Background and Doctor’s companion with a Time Lord Doctor. Unresolved special pairings/restrictions require manual review. Card legality is independent of whether the physical copy is a proxy; your group decides proxy use.
+- **Results** distinguish issues, incomplete checks and basic checks passed. Missing fields or rules data older than seven days make the result incomplete; refreshing requires connectivity. Download time is shown. A passing basic check is not a full rules engine or a promise that a cached ban list is current.
+- **Commander bracket guide** shows Scryfall’s cached Game Changer flags across the entire plan, including commanders and cards represented physically by proxies. It applies the official caps (0 in brackets 1/2, 3 in bracket 3, unlimited in 4/5). An unclassified card is never assumed to be a non-Game-Changer. Select a target, then review mass land denial, extra turns, two-card infinite combos, expected game pace and intent yourself. Bracket 1 excludes extra-turn cards; 2/3 exclude chains/loops. Bracket 3 asks about combos commonly winning in the first six turns. The speed guidance expects players to complete nine/eight/six/four turns for brackets 1/2/3/4 respectively; bracket 5 can end on any turn. Answers reset on changing bracket/reopening a deck and are not saved to the library. Guidance is a discussion aid, not an automatic power rating, and never overrides format findings.
+
+### Stage 6 rules sources and cache
+
+Guidance was verified on **2026-12-04** against Wizards’ [Commander overview](https://magic.wizards.com/en/formats/commander), [October 21, 2025 bracket update](https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-october-21-2025), [February 9, 2026 update](https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-february-9-2026), and [Edge of Eternities rules update](https://magic.wizards.com/en/news/announcements/edge-of-eternities-update-bulletin). The bracket framework remains beta. The 2026 update added Farewell/Biorhythm to Game Changers and retained hybrid color-identity rules. The app uses refreshed Scryfall flags instead of embedding a potentially stale Game Changer or ban list. Separate tutor-count limits were removed in October 2025. Bracket 1 thematic exceptions require a pregame agreement, rather than automatically changing legality results.
+
+The library schema stays version 2; JSON backups and CSV/TXT exports contain no rules cache, classification timestamps or prices. Restoring on a new device requires refreshing metadata again. Only exact printing identifiers go to Scryfall, never deck names, quantities, ownership, proxy flags or questionnaire answers. Existing revision checks protect ID resolution writes. No GitHub sync, prices or Stage 7 performance/cache changes are included.
+
+### Stage 6 manual verification
+
+**iPhone**
+
+- Open a deck → **Deck stats & checks**. Refresh deck data. Check the mana curve/counts, then switch format and read any findings. On an older cache, confirm the check starts incomplete.
+- Choose Commander bracket 2 with a known Game Changer: it should flag the cap. Change to bracket 3 and review every question. Leave one unanswered, then complete it; incomplete guidance should only clear once data and answers are complete. A typical turn-six win should exceed bracket 3’s pace guidance.
+- Swipe previews slowly and quickly in both directions. The card should follow your finger and ease into place; a short drag or an end-of-list drag should bounce back. Tap the card, then the background, and check only the latter dismisses. Enable iPhone Reduce Motion and repeat.
+- Relaunch offline: cached stats should remain, while refresh fails visibly without changing owned quantities. Confirm Proxy/binding changes do not alter the plan’s stats. Export a backup afterwards.
+
+**Laptop**
+
+- Repeat refresh/format/bracket checks and use keyboard arrows in the animated preview. Check Reduced Motion in system/browser settings.
+- Test duplicate nonbasic cards across editions, a banned card, wrong Commander colors and invalid commander roles. Compare unknown/old metadata with fresh data; no incomplete check should claim a full pass.
+- Check basic-land unlimited counts and special copy exceptions; confirm Vintage restrictions and constructed four-copy limits. Test supported commander pairs and review any unsupported pairing manually.
+- Refresh then export JSON: quantities, proxy flags and locations must stay intact; the metadata cache must not appear in the backup. Restore/reload on the same origin and confirm ownership remains unchanged.
+
+Automated tests use synthetic cards, with browser checks for phone/laptop layouts, refresh/failure/offline behavior and data privacy. Physical Safari touch animation and accessibility preferences still need the device checklist.
 
 ## Run locally
 
@@ -260,8 +295,8 @@ Stop after each stage, commit it separately, provide manual checks, and wait for
 2. Scryfall search, exact printing resolution, artwork and collection additions/removal (complete).
 3. Owned and unowned lists, quantity-safe moves and explicit acquisition (complete).
 4. ManaBox-style CSV and printing-specific TXT import/export with review and loss checks (complete).
-5. Deck editor and owned/missing cards.
-6. Deck stats, legality and current official Commander bracket rules.
+5. Deck editor and owned/missing cards (complete).
+6. Deck stats, basic format checks and current official Commander bracket guidance (complete).
 7. Price cache, offline and performance polish.
 
 Write logic tests alongside each stage. Prices belong in a device cache, never the private data JSON. Resolved printings use Scryfall IDs; retain unresolved import identifiers without substituting editions. Private GitHub sync, conflict handling and token setup are deferred until separately requested. Never put tokens in this repository or GitHub Actions.

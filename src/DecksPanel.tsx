@@ -5,10 +5,12 @@ import { bindCopies, createDeck, deckCoverage, deleteDeck, editDeckLine, renameD
 import type { CardInfo } from './scryfall'
 import CardImage from './CardImage'
 import CardPreview from './CardPreview'
+import DeckAnalysis from './DeckAnalysis'
 
-export default function DecksPanel({ library, disabled, detailsFor, onChange, onFindCards, onOpenStock }: {
+export default function DecksPanel({ library, disabled, detailsFor, onChange, onFindCards, onOpenStock, onRefresh }: {
   library: Library; disabled: boolean; detailsFor: (p: Printing) => CardInfo | undefined
   onChange: (lib: Library, message: string) => Promise<boolean>; onFindCards: (id: string) => void
+  onRefresh?: (id: string) => void
   onOpenStock: (stock: Stock, ids: string[]) => void
 }) {
   const [open, setOpen] = useState<string | null>(null)
@@ -40,6 +42,7 @@ export default function DecksPanel({ library, disabled, detailsFor, onChange, on
       <p>{countCards(deck.cards)} planned · {coverage.reduce((n, c) => n + c.real, 0)} real bound · {coverage.reduce((n, c) => n + c.proxy, 0)} proxy bound · {coverage.reduce((n, c) => n + c.missing, 0)} unfilled</p>
       <p className="helper">Exact printings and finishes only. Proxies fill slots separately and never count as real ownership. Tap a planned card to bind available copies or edit its quantity and commander role.</p>
       <button className="primary" disabled={disabled} onClick={() => onFindCards(deck.id)}>Find cards for this deck</button>
+      <DeckAnalysis key={deck.id} deck={deck} detailsFor={detailsFor} disabled={disabled} onRefresh={() => onRefresh?.(deck.id)} />
       <ul className="deck-lines">{deck.cards.map((card, i) => <li key={i}><button className="deck-line-button" onClick={() => select(i)}><div className="deck-line-image"><CardImage card={detailsFor(card)} name={card.name} /></div><div><strong>{card.quantity} × {card.name}</strong><span>{card.set} #{card.collectorNumber}{card.foil ? ' · Foil' : ''}{card.commander ? ' · Commander' : ''}</span><small>{coverage[i].real} real · {coverage[i].proxy} proxy · {coverage[i].missing} unfilled</small></div></button></li>)}</ul>
       <details><summary>Bound physical copies ({countCards(bound)})</summary><p className="helper">Includes surplus copies if you reduced the plan. Open a stack to release copies or change Proxy. Releasing returns copies to General collection, without an owned-list location.</p><div className="card-grid">{bound.map(c => <button className="mini-card" key={c.id} onClick={() => onOpenStock(c, bound.map(b => b.id))}><div className="card-thumbnail"><CardImage card={detailsFor(c)} name={c.name} />{c.proxy && <b className="proxy-badge">Proxy</b>}</div><strong>{c.quantity} × {c.name}</strong><small>{c.set} #{c.collectorNumber}{c.foil ? ' · Foil' : ''}</small></button>)}</div></details>
       <details><summary>Deck settings</summary><form onSubmit={async e => { e.preventDefault(); await change(() => renameDeck(library, deck.id, rename), 'Deck renamed.') }}><label>Deck name<input value={rename} maxLength={300} onChange={e => setRename(e.target.value)} /></label><button className="secondary" disabled={disabled || !rename.trim()}>Rename deck</button></form><button className="secondary" disabled={disabled} onClick={() => setConfirmDelete(true)}>Delete deck…</button>{confirmDelete && <div className="remove-review"><p>Delete this deck and its plan? All {countCards(bound)} bound copies will return to General collection. No owned copies will be deleted.</p><button className="primary" disabled={disabled} onClick={async () => { if (await change(() => deleteDeck(library, deck.id), 'Deck deleted; bound copies returned to General collection.')) setOpen(null) }}>Confirm delete deck</button><button className="secondary" onClick={() => setConfirmDelete(false)}>Keep deck</button></div>}</details>

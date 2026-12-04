@@ -1,10 +1,17 @@
 import { type Printing } from './data'
 
+export const formats = ['commander', 'standard', 'modern', 'pioneer', 'legacy', 'vintage', 'pauper'] as const
+export type Format = typeof formats[number]
+export interface RulesInfo {
+  fetchedAt: string; oracleId: string | null; manaValue: number | null; colorIdentity: string[] | null
+  legalities: Partial<Record<Format, string>>; gameChanger: boolean | null
+  frontType: string; frontText: string; power: string; toughness: string; keywords: string[]
+}
 export interface CardInfo {
   id: string; name: string; set: string; setName: string; collectorNumber: string; language?: string
   finishes: string[]; type: string; text: string; mana: string
   faces: { name: string; image: string | null; art: string | null }[]
-  url: string
+  url: string; rules?: RulesInfo
 }
 export interface SearchPage { cards: CardInfo[]; next: string | null; total: number }
 const API = 'https://api.scryfall.com'
@@ -27,7 +34,20 @@ export function normalizeCard(input: unknown): CardInfo {
   }
   const faces = object(c.image_uris).normal ? [face(c)] : (Array.isArray(c.card_faces) ? c.card_faces.map(face) : [face(c)])
   const printedFaces = Array.isArray(c.card_faces) ? c.card_faces.map(object) : []
+  const front = printedFaces[0] || c
+  const legalities: RulesInfo['legalities'] = {}
+  for (const format of formats) {
+    const value = object(c.legalities)[format]
+    if (['legal', 'not_legal', 'banned', 'restricted'].includes(string(value))) legalities[format] = string(value)
+  }
+  const identity = Array.isArray(c.color_identity) && c.color_identity.every(x => ['W', 'U', 'B', 'R', 'G'].includes(string(x))) ? c.color_identity as string[] : null
   return {
+    rules: { fetchedAt: new Date().toISOString(), oracleId: uuid.test(string(c.oracle_id)) ? string(c.oracle_id) : null,
+      manaValue: typeof c.cmc === 'number' && Number.isFinite(c.cmc) && c.cmc >= 0 ? c.cmc : null,
+      colorIdentity: identity, legalities, gameChanger: typeof c.game_changer === 'boolean' ? c.game_changer : null,
+      frontType: string(front.type_line), frontText: string(front.oracle_text), power: string(front.power), toughness: string(front.toughness),
+      keywords: Array.isArray(c.keywords) ? c.keywords.filter((x): x is string => typeof x === 'string') : [],
+    },
     id: string(c.id), language: string(c.lang), name: string(c.name), set: string(c.set).toUpperCase(), setName: string(c.set_name), collectorNumber: string(c.collector_number),
     finishes: Array.isArray(c.finishes) ? c.finishes.filter((x): x is string => typeof x === 'string') : [],
     type: string(c.type_line), text: string(c.oracle_text) || printedFaces.map(f => `${string(f.name)}\n${string(f.oracle_text)}`).join('\n\n'),
