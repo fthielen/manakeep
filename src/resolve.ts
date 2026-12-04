@@ -12,7 +12,7 @@ export async function resolvePrintings(
   const all = [...library.stock, ...library.decks.flatMap(d => d.cards), ...library.lists.flatMap(l => l.cards)]
   const cached = indexCardDetails(Object.values(catalog))
   const unresolved = all.filter(p => !findCardDetails(p, cached))
-  const unique = [...new Map(unresolved.map(p => [printingLookupKey(p), p])).values()]
+  const unique = [...new Map(unresolved.map(p => [p.scryfallId ? `id:${p.scryfallId}` : printingLookupKey(p), p])).values()]
   const found: CardInfo[] = []
   for (let i = 0; i < unique.length; i += 75) {
     signal.throwIfAborted()

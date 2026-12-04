@@ -77,3 +77,12 @@ it('keeps checkpointed metadata after cancellation without changing ownership', 
   expect(cached).toEqual([info])
   expect(library).toEqual(original)
 })
+it('does not collapse known IDs for different language printings with the same set and collector number', async () => {
+  vi.mocked(lookupPrintings).mockReset().mockResolvedValue([])
+  let library=emptyLibrary()
+  const cards=[{...info,scryfallId:info.id},{...info,id:'00000000-0000-0000-0000-000000000002',scryfallId:'00000000-0000-0000-0000-000000000002'}]
+  const {addCopies}=await import('./data')
+  for(const c of cards)library=addCopies(library,{name:c.name,set:c.set,collectorNumber:c.collectorNumber,foil:false,scryfallId:c.id},1,false)
+  await resolvePrintings(library,{},new AbortController().signal,vi.fn())
+  expect(vi.mocked(lookupPrintings).mock.calls[0][0]).toHaveLength(2)
+})

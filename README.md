@@ -2,15 +2,15 @@
 
 A personal, local-first Magic: The Gathering collection and deck PWA. One user, no accounts. App code is public; collection data and credentials must never be committed here.
 
-## Current stage: 3 — Owned and unowned lists
+## Current stage: 4 — CSV and TXT import/export
 
-Stages 0–3 are complete. Built: the PWA shell, IndexedDB library, reviewed TXT imports, proxy copies, JSON backups, Scryfall printing search, artwork and card details, exact import resolution, adding/removing owned copies, and owned/unowned lists with quantity-safe moves and acquisition. GitHub sync and credentials were deferred by agreement. Prices, deck assignment, deck editing and additional import/export formats remain later stages.
+Stages 0–4 are complete. Built: the PWA shell, IndexedDB library, reviewed TXT imports, proxy copies, JSON backups, Scryfall printing search, artwork and card details, exact import resolution, adding/removing owned copies, and owned/unowned lists with quantity-safe moves and acquisition, plus reviewed ManaBox-style CSV and printing-specific TXT import/export. GitHub sync and credentials were deferred by agreement. Deck assignment/editing, statistics, legality, prices and performance polish remain later stages.
 
 The visual reference is the user's iPhone ManaBox screenshots: near-black surfaces, mint selected states, pill search bars, five connected mana-colour navigation dots, a two-column mobile deck grid and three-column card thumbnails. Imported decklists now populate the deck grid. Card thumbnails display Scryfall artwork after search or exact lookup; unresolved or unavailable images retain text placeholders. Personal screenshot content and collection exports must not be copied into this public repository.
 
 ### Stage 1 workflow
 
-1. Open **Settings → Import cards**. Choose **General collection** for owned cards or **Decklist** for a plan. Paste a TXT export or select a file (up to 2 MB). Give decklists a name.
+1. Open **Settings → Import cards**. Choose **General collection / CSV locations** for inventory or **Decklist** for a plan. You can also target an existing owned/unowned list. Paste an export or select a TXT/CSV file (up to 2 MB). Give decklists a name.
 2. Select **Review import**. Check every printing, quantity, foil and commander marker. Malformed lines and unsupported sections block the whole import; nothing is silently skipped. Confirm to save.
 3. In **Collection**, choose **General collection**, **All collection** or **Including proxies**. Click a thumbnail to change the Proxy switch for all or some copies. Proxy entries show a small badge.
 4. Export a JSON backup in Settings. Restore previews both libraries' counts and requires a separate **Replace library with backup** action; it replaces, rather than merges. Export the current library before restoring. Invalid or newer-version backups are rejected. Backup files are private and must stay outside this repository.
@@ -59,6 +59,30 @@ Scryfall receives submitted search queries and set/collector identifiers during 
 The library now uses **schema version 2**. Existing Stage 1/2 IndexedDB records and version 1 backup files migrate in memory to empty lists and `listId: null`, preserving IDs, printings, quantities, proxy flags, decklists, import history and revision. The next successful edit writes the new schema atomically. Schema version 2 requires valid owned-list references and rejects cards bound to both a deck and a list. Owned lists contain membership references through stock entries, never a second inventory count; only unowned lists have independent wanted entries.
 
 New backups include list membership and wanted cards. Version 1 backups still restore, replacing the whole library (including any current lists) after the replacement review. Earlier app versions cannot read version 2 backups: update/relaunch ManaKeep before restoring a new backup. Keep a backup before updating and close old tabs to pick up the current app shell. Metadata and prices are still excluded from backups. Exact lookup in Settings/Collection also resolves wanted entries, without turning them into owned copies. The existing stale-tab revision check protects list edits, moves and acquisitions.
+
+## Stage 4 workflow
+
+### Import
+
+Open **Settings → Import cards** and choose a format or leave detection enabled. Select a TXT/CSV file or paste its contents. Choose the destination, then **Review import**. Review shows owned, proxy, deck-bound, wanted and planned quantities plus each row's location/role. Every invalid row blocks the whole import; valid rows are never silently imported around errors. Nothing changes until the confirmation button is clicked.
+
+- **Printing-specific TXT:** `quantity Name (SET) collector-number`, optional `*F*`, and supported Commander/Main headings. General collection imports real owned copies, an existing owned list appends owned copies there, an unowned list appends wanted copies, and Decklist saves an unowned plan with a supplied name. Commander-marked text must use Decklist. Sideboard/maybeboard sections and name-only rows are rejected rather than guessed. TXT has no proxy/ID/location fields, so copies default to real.
+- **ManaBox-style CSV:** follows the [ManaBox collection format](https://manabox.app/guides/collection/import-export/). Required here: **Name / Card name**, **Set code** and **Collector number / Card number**. Complete ManaBox collection exports include these fields. Set-name-only and Scryfall-ID-only files must first be exported with full printing details; no editions are guessed. Headers are case-insensitive, with common quantity/finish aliases. CSV quoting, escaped quotes, quoted newlines, UTF-8 BOM, CRLF, comma/semicolon/tab delimiters are supported.
+- **CSV quantities and finishes:** Quantity defaults to 1 only when its column is absent. Foil accepts `normal`/`nonfoil`/false and `foil`/true forms; etched or unknown finishes block import. Proxy accepts true/false, yes/no or 1/0; a missing Proxy column defaults to real and is disclosed in review. Invalid booleans/IDs/quantities block the file. Existing Scryfall IDs are retained and looked up directly, preserving exact language editions. A non-English Language value requires an ID.
+- **CSV locations:** Binder Type `Binder`/`Owned` records an owned list; `List`/`Unowned`/`Wishlist` records wanted entries; `Deck` means physical owned copies already registered to a deck. Named groups create new lists/decks, even if an existing group has the same name; explicitly target an existing matching list to append there. Physical deck groups also create a plan from their rows, using an optional Commander column, while the stock receives deck membership. CSV `Decklist` is accepted as a plan-only extension. An ownership-type mismatch when targeting a list is rejected. Interactive binding of existing collection copies remains Stage 5.
+- **Unsupported fields:** purchase prices, condition, signed/altered/misprint flags and other unsupported columns are listed as not imported. They are never put into the library or valuation data. Unsupported non-main boards are rejected. Keep the original file if you need those extra properties.
+
+All imports **add**, rather than replace/reconcile, data. Repeated equivalent files are blocked regardless of row order, and plain real collection CSV/TXT imports without printing IDs share earlier duplicate protection; known IDs remain part of other signatures so different language printings are not conflated. Different overlapping exports cannot establish which physical copies are duplicates; review carefully and do not import the same collection twice. Same-printing foil/proxy/location/known-ID variants stay separate. CSV groups with the same name remain distinct when their ManaKeep Group IDs differ. File/text imports are limited to 2 MB and 50,000 entries; oversized pasted text is rejected, not truncated.
+
+### Export
+
+In **Settings → Export cards**, choose General collection, all owned cards (including deck-bound stock), owned plus wanted lists, one list, or one decklist. Proxies are excluded by default; explicitly enable **Include proxy copies in export** for CSV when needed. Use **Review export** before downloading.
+
+- **CSV** includes Binder Name, Binder Type, Name, Set code, Collector number, Foil, Quantity, Scryfall ID, Proxy, Commander and ManaKeep Group ID. Group ID and Commander are extension columns other apps may ignore. It preserves supported physical ownership, wanted quantities, proxy flags, exact printing IDs and list/deck locations. Empty groups, independent deck plans, import history, prices and unsupported ManaBox properties are not represented. Exported CSVs reimport into fresh locations and do not merge existing groups by name.
+- **TXT** includes quantities, names, set/collector numbers and foil markers. A decklist export also preserves Commander sections. It omits location, Scryfall ID and proxy metadata; exports containing proxy copies are blocked instead of disguising them as real cards. Owned and wanted entries cannot be mixed in one TXT. A wanted list's TXT must be reimported into an unowned list. A deck's TXT is a plan and does not establish physical ownership.
+- **JSON Backup** remains the complete restore format for lists, empty groups, deck plans, ownership, proxies and import history. Use it when moving devices or before clearing data. CSV/TXT exchange files are not backups. Export previews clearly state their omissions. Exchange exports exceeding the reimport size/entry limits are blocked; choose smaller scopes or JSON backup.
+
+Import/export is processed locally and works offline; no file content is sent to GitHub or Scryfall. Artwork lookup remains a separate explicit action. The version 2 storage schema and existing version 1 backup migration are unchanged. CSV imports/exports never include cached price data. Browser downloads use a temporary blob link; real iPhone Files behavior still needs physical-device verification.
 
 ## Run locally
 
@@ -178,6 +202,27 @@ The artwork recovery fix isolates unsupported records, accepts exact non-English
 
 Regression tests simulate a failure after 1,500 successful lookups in a 1,601-printing library, reload the page, then retry only the remaining 101. They include a valid foreign-language printing and a malformed record, verifying that valid artwork and inventory are preserved while the malformed entry remains unmatched. Navigation is checked at 320, 375, 390, 430, 768 and 1440 px. Physical iPhone safe areas and Home Screen update pickup remain manual checks.
 
+## Stage 4 manual verification
+
+### iPhone
+
+- Export a small collection CSV from ManaBox, then choose it from Files in Settings. Review quoted card/binder names, collector suffixes, quantities, foil, proxies and each location before confirming. Test in a disposable browser profile if those copies are already in your collection; imports are additive.
+- Check General/All/Including proxies totals. CSV wishlist rows must not increase ownership; registered deck rows must be excluded from General but included in All. Verify proxy badges and exact printing IDs remain intact.
+- Export a single list and then owned plus wanted cards as CSV, explicitly including proxies. Save to Files and import into a fresh profile; verify quantities, locations and proxy flags. Use JSON backup before switching the real app's data.
+- Export a deck as TXT, then import it as a new Decklist. Verify Commander/foil markers and that owned totals stay unchanged. Try TXT with proxies included; download must be blocked with a CSV suggestion.
+- Try malformed CSV, zero quantities, etched finishes and unknown binder types; confirm no rows are saved. Reimport the same successful file and check duplicate protection. Verify all controls, previews and download buttons work with the keyboard/home indicator.
+- Relaunch offline and repeat CSV/TXT/JSON downloads. Verify the app retains the collection and that Files opens/saves the downloaded files.
+
+### Laptop
+
+- Round-trip a CSV containing quoted commas/quotes in names, an owned binder, a wanted list, proxy/foil variants and a registered deck. Compare owned/wanted quantities and printing IDs before/after in a fresh profile. Verify purchase-price/unsupported fields are disclosed and not persisted.
+- Reorder CSV rows and reimport to verify duplicate blocking. Import to an existing owned/unowned list and verify it appends without converting wanted cards to owned copies. Try a mismatched ownership destination and a Commander TXT in General; both must be blocked.
+- Round-trip a deck TXT with Commander and double-faced names. Check set/collector strings (including letters, stars and PLST identifiers). Missing exact printing fields and unsupported boards must show errors rather than choose editions.
+- Use keyboard navigation through all format/scope/destination selectors and previews. Resize to phone width; check long CSV lines wrap without horizontal overflow. Test oversized files/pastes; no partial or truncated import should occur.
+- Open two tabs, import in one, then try saving a prepared import in the stale tab. The revision guard must reject the stale write without duplicating inventory.
+
+Automated tests cover CSV syntax/validation, ownership routing, duplicate signatures, proxy/foil/ID separation, registered decks, wanted lists, loss warnings and CSV/TXT round-trips. Production-browser checks additionally cover actual uploads/downloads, fresh-profile round-trips, legacy import regression, blocked proxy-to-TXT conversion, malformed rows, offline exports and phone/laptop overflow. Physical iPhone Safari/Files/keyboard/safe-area checks remain manual.
+
 ## Stage boundaries
 
 Stop after each stage, commit it separately, provide manual checks, and wait for confirmation before starting the next.
@@ -186,7 +231,7 @@ Stop after each stage, commit it separately, provide manual checks, and wait for
 1. Local data model, IndexedDB, reviewed TXT imports, proxy tracking and backups (complete; simplified by agreement).
 2. Scryfall search, exact printing resolution, artwork and collection additions/removal (complete).
 3. Owned and unowned lists, quantity-safe moves and explicit acquisition (complete).
-4. Additional CSV and text import/export options (initial TXT import is in Stage 1).
+4. ManaBox-style CSV and printing-specific TXT import/export with review and loss checks (complete).
 5. Deck editor and owned/missing cards.
 6. Deck stats, legality and current official Commander bracket rules.
 7. Price cache, offline and performance polish.
@@ -196,7 +241,10 @@ Write logic tests alongside each stage. Prices belong in a device cache, never t
 ## Project map
 
 - `src/App.tsx`: accessible navigation.
-- `src/LibraryPanel.tsx`: imports, collection overviews, proxy/move dialog, decklists and backups.
+- `src/LibraryPanel.tsx`: collection overviews, proxy/move dialog, decklists and backups.
+- `src/ImportExportPanel.tsx`, `src/transfer.ts`: reviewed CSV/TXT exchange, ownership routing, export scopes and limitations.
+- `src/download.ts`: browser file download helper.
+- `src/transfer.test.ts`, `src/ImportExportPanel.test.tsx`: Stage 4 format and UI tests.
 - `src/ListsPanel.tsx`, `src/lists.ts`: list management, owned membership and wanted/acquired copies.
 - `src/lists.test.ts`, `src/ListsPanel.test.tsx`: Stage 3 logic and UI tests.
 - `src/data.ts`: versioned model, TXT parser, proxy/view/value rules and backup validation.

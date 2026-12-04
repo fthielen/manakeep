@@ -82,3 +82,12 @@ it('does not discard a search page because of an unsupported record, while keepi
   const { searchCards } = await import('./scryfall')
   expect((await searchCards('Example')).cards.map(c => c.id)).toEqual([raw.id])
 })
+it('looks up imported known IDs directly, preserving exact language editions', async () => {
+  const fetch=vi.fn().mockResolvedValue(new Response(JSON.stringify({data:[{...raw,lang:'ja'}]})))
+  vi.stubGlobal('fetch',fetch)
+  const {lookupPrintings,matchesPrinting}=await import('./scryfall')
+  const printing={name:'Localized card name',set:'ABC',collectorNumber:'24★',foil:false,scryfallId:raw.id}
+  const result=await lookupPrintings([printing])
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({identifiers:[{id:raw.id}]})
+  expect(matchesPrinting(printing,result[0])).toBe(true)
+})

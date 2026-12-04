@@ -46,7 +46,7 @@ function normalizeRecords(records: unknown[]) {
 }
 export function matchesPrinting(p: Printing, c: CardInfo) {
   const name = (s: string) => s.split(' // ')[0].normalize('NFC').trim().toLowerCase()
-  return p.set.toUpperCase() === c.set.toUpperCase() && p.collectorNumber === c.collectorNumber && name(p.name) === name(c.name) && c.finishes.includes(p.foil ? 'foil' : 'nonfoil') && (!p.scryfallId || p.scryfallId === c.id)
+  return p.set.toUpperCase() === c.set.toUpperCase() && p.collectorNumber === c.collectorNumber && (p.scryfallId ? p.scryfallId === c.id : name(p.name) === name(c.name)) && c.finishes.includes(p.foil ? 'foil' : 'nonfoil')
 }
 let queue: Promise<unknown> = Promise.resolve()
 let lastStart = 0
@@ -103,7 +103,7 @@ export async function searchCards(query: string, next?: string | null, signal?: 
 export async function lookupPrintings(printings: Printing[], signal?: AbortSignal): Promise<CardInfo[]> {
   if (!printings.length) return []
   if (printings.length > 75) throw Error('Look up at most 75 printings at a time.')
-  const result = object(await request(`${API}/cards/collection`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identifiers: printings.map(p => ({ set: p.set.toLowerCase(), collector_number: p.collectorNumber })) }) }, signal))
+  const result = object(await request(`${API}/cards/collection`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identifiers: printings.map(p => p.scryfallId ? { id: p.scryfallId } : { set: p.set.toLowerCase(), collector_number: p.collectorNumber }) }) }, signal))
   if (!Array.isArray(result.data)) throw Error('Scryfall returned invalid printing results.')
   return normalizeRecords(result.data)
 }

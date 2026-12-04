@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { addCopies, removeCopies, applyImport, countCards, emptyLibrary, importSignature, overview, parseText, readBackup, setProxy, writeBackup, type Library, type Overview, type Printing, type Stock } from './data'
+import { addCopies, removeCopies, countCards, emptyLibrary, overview, readBackup, setProxy, writeBackup, type Library, type Overview, type Printing, type Stock } from './data'
 import { loadLibrary, saveLibrary } from './storage'
 import { loadCatalog, saveCatalog } from './catalog'
 import { type CardInfo } from './scryfall'
@@ -9,12 +9,11 @@ import SearchPanel from './SearchPanel'
 import ListsPanel from './ListsPanel'
 import { addWanted, moveCopiesToList } from './lists'
 import { findCardDetails, indexCardDetails } from './card-details'
+import ImportExportPanel from './ImportExportPanel'
+import { downloadFile } from './download'
 
 function download(text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
-  const link = document.createElement('a')
-  link.href = url; link.download = `manakeep-backup-${new Date().toISOString().slice(0, 10)}.json`; link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 10000)
+  downloadFile(text, `manakeep-backup-${new Date().toISOString().slice(0, 10)}.json`, 'application/json')
 }
 export default function LibraryPanel({ active, onSearch }: { active: string; onSearch?: () => void }) {
   const [searchListId, setSearchListId] = useState('')
@@ -41,10 +40,6 @@ export default function LibraryPanel({ active, onSearch }: { active: string; onS
   const [selected, setSelected] = useState<Stock | null>(null)
   const [proxy, changeProxy] = useState(false)
   const [quantity, setQuantity] = useState(1)
-  const [text, setText] = useState('')
-  const [destination, setDestination] = useState<'collection' | 'deck'>('collection')
-  const [deckName, setDeckName] = useState('')
-  const [review, setReview] = useState(false)
   const [restore, setRestore] = useState<Library | null>(null)
   const [openDeck, setOpenDeck] = useState<string | null>(null)
   const detailRef = useRef<HTMLDialogElement>(null)
@@ -89,22 +84,18 @@ export default function LibraryPanel({ active, onSearch }: { active: string; onS
     } catch (e) { if (signal.aborted) setNotice('Lookup cancelled. Downloaded card details are kept; retry to continue. Owned quantities are unchanged.'); else setError(`${e instanceof Error ? e.message : 'Could not load card details.'} Downloaded card details are kept; retry to continue.`) }
     finally { busyRef.current = false; setBusy(false); setResolving(false); setProgress('') }
   }
-  async function file(file: File | undefined, backup: boolean) {
+  async function restoreFile(file: File | undefined) {
     if (!file) return
     const version = ++fileVersion.current
     setError(''); setNotice('')
-    if (backup) setRestore(null)
-    else setReview(false)
-    if (file.size > (backup ? 20000000 : 2000000)) { setError('File is too large. TXT limit: 2 MB; backup limit: 20 MB.'); return }
+    setRestore(null)
+    if (file.size > 20000000) { setError('Backup is too large (maximum 20 MB).'); return }
     try {
       const content = await file.text()
       if (version !== fileVersion.current) return
-      if (backup) setRestore(readBackup(content))
-      else { setText(content); setReview(false) }
+      setRestore(readBackup(content))
     } catch (e) { if (version === fileVersion.current) setError(e instanceof Error ? e.message : 'Could not read the file.') }
   }
-  const parsed = parseText(text)
-  const duplicate = library.imports.includes(importSignature(parsed.cards, destination, deckName))
   const viewCards = overview(library.stock, view)
   const cards = viewCards.filter(card => `${card.name} ${card.set} ${card.collectorNumber} ${detailsFor(card)?.type || ''}`.toLowerCase().includes(filter.toLowerCase().trim()))
   const deck = library.decks.find(d => d.id === openDeck)
@@ -138,16 +129,10 @@ export default function LibraryPanel({ active, onSearch }: { active: string; onS
       {deck ? <><button className="secondary" onClick={() => setOpenDeck(null)}>← All decks</button><h2>{deck.name}</h2><p className="helper">Imported decklist · {countCards(deck.cards)} cards. This is a plan, not an ownership record. Assigning owned cards arrives in the deck stage.</p><ul className="deck-lines">{deck.cards.map((card, i) => <li key={i}><div className="deck-line-image"><CardImage card={detailsFor(card)} name={card.name} /></div><strong>{card.quantity} × {card.name}</strong><span>{card.set} #{card.collectorNumber}{card.foil ? ' · Foil' : ''}{card.commander ? ' · Commander' : ''}</span></li>)}</ul></> : <><p className="helper">Import decklists in Settings. They won’t add owned copies or remove cards from your collection.</p>{library.decks.length ? <div className="deck-grid">{library.decks.map((d, i) => <button key={d.id} className={`deck-tile tile-${i % 6}`} onClick={() => setOpenDeck(d.id)}><CardImage card={(d.cards.find(c => c.commander) || d.cards[0]) ? detailsFor((d.cards.find(c => c.commander) || d.cards[0])!) : undefined} name={d.name} art /><div className="deck-caption"><strong>{d.name}</strong><span>{countCards(d.cards)} cards · Decklist</span></div></button>)}</div> : <div className="empty-state"><h2>No decks yet</h2><p>Import a decklist in Settings to get started.</p></div>}</>}
     </>}
     {active === 'Settings' && <section className="data-settings">
-      <h2>Import cards</h2><p className="helper">Import your general collection or a decklist. Nothing is sent to GitHub. TXT copies default to real cards; change Proxy on a card afterwards.</p>
-      <label>Import into<select aria-label="Import into" value={destination} disabled={busy} onChange={e => { setDestination(e.target.value as 'collection' | 'deck'); setReview(false) }}><option value="collection">General collection (add owned copies)</option><option value="deck">Decklist (no owned copies added)</option></select></label>
-      {destination === 'deck' && <label>Deck name<input value={deckName} maxLength={300} onChange={e => { setDeckName(e.target.value); setReview(false) }} /></label>}
-      <label>Choose TXT file<input type="file" accept=".txt,text/plain" disabled={busy} onChange={e => { void file(e.target.files?.[0], false); e.target.value = '' }} /></label>
-      <label>Or paste export<textarea value={text} maxLength={2000000} placeholder="2 Example Card (SET) 123" onChange={e => { setText(e.target.value); setReview(false) }} /></label>
-      <button className="primary" disabled={!ready || busy || !text.trim()} onClick={() => { setReview(true); setError(''); setNotice('') }}>Review import</button>
-      {review && <section className="import-review" aria-label="Import review"><h3>Review import</h3><p>{parsed.cards.length} printing entries · {countCards(parsed.cards)} copies · {destination === 'collection' ? 'add to General collection as real cards' : 'save as an unowned decklist'}</p>{parsed.errors.map((message, i) => <p className="error-message" key={i}>{message}</p>)}{destination === 'collection' && parsed.cards.some(c => c.commander) && <p className="error-message">Commander section detected. Choose Decklist to avoid adding uncertain owned copies.</p>}{duplicate && <p className="error-message">This export has already been imported. Duplicate import is blocked.</p>}<ul className="review-lines">{parsed.cards.map((card, i) => <li key={i}>{card.quantity} × {card.name} ({card.set}) {card.collectorNumber}{card.foil ? ' · Foil' : ''}{card.commander ? ' · Commander' : ''}</li>)}</ul><p className="helper">Overlapping exports can include the same physical cards. Import only disjoint collection exports. Decklists never establish ownership.</p><button className="primary" disabled={!ready || busy || duplicate || parsed.errors.length > 0 || !parsed.cards.length || (destination === 'deck' && !deckName.trim()) || (destination === 'collection' && parsed.cards.some(c => c.commander))} onClick={async () => { try { if (await commit(applyImport(library, parsed.cards, destination, deckName), 'Import saved on this device.')) { setText(''); setReview(false); setDeckName('') } } catch (e) { setError(e instanceof Error ? e.message : 'Import failed.') } }}>{destination === 'collection' ? `Add ${countCards(parsed.cards)} owned copies` : 'Save decklist'}</button></section>}
+      <ImportExportPanel library={library} disabled={!ready || busy} onChange={commit} />
       <h2>Backup</h2><p className="helper">This library lives in this browser on this device. Export regular backups before clearing browser data or switching devices. JSON backups preserve quantities, foil, proxies, lists, and decklists. Prices are never included.</p>
       <button className="primary" disabled={!ready || busy} onClick={() => { try { download(writeBackup(library)); setNotice('Backup download started. Keep the file somewhere safe.') } catch { setError('Could not export backup.') } }}>Export backup</button>
-      <label>Restore JSON backup<input type="file" accept=".json,application/json" disabled={!ready || busy} onChange={e => { void file(e.target.files?.[0], true); e.target.value = '' }} /></label>
+      <label>Restore JSON backup<input type="file" accept=".json,application/json" disabled={!ready || busy} onChange={e => { void restoreFile(e.target.files?.[0]); e.target.value = '' }} /></label>
       {restore && <section className="import-review" aria-label="Restore review"><h3>Replace this device’s library?</h3><p>Current: {countCards(library.stock)} owned copies, {library.decks.length} decklists, {library.lists.length} lists. Backup: {countCards(restore.stock)} owned copies (including {countCards(restore.stock.filter(c => c.proxy))} proxies), {restore.decks.length} decklists, {restore.lists.length} lists.</p><p>Export your current backup first. Restore replaces rather than merges.</p><button className="primary" disabled={busy || !ready} onClick={async () => { if (await commit(restore, 'Backup restored on this device.')) { setRestore(null); setSelected(null) } }}>Replace library with backup</button><button className="secondary" disabled={busy} onClick={() => setRestore(null)}>Cancel restore</button></section>}
     </section>}
     <dialog ref={detailRef} onCancel={e => { e.preventDefault(); if (!busy) setSelected(null) }} aria-labelledby="card-detail-title">
