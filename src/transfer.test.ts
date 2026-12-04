@@ -74,8 +74,10 @@ describe('CSV import semantics',()=>{
    const parsed=draft('Name,Set code,Collector number,Purchase price,Condition,Signed\nExample,ABC,1,999,NM,true')
    expect(parsed.errors).toEqual([])
    expect(parsed.warnings.join()).toContain('Purchase price')
-   const output=JSON.stringify(applyTransfer(emptyLibrary(),parsed))
-   expect(output).not.toContain('999');expect(output).not.toContain('Purchase price');expect(output).not.toContain('Signed')
+   const saved=applyTransfer(emptyLibrary(),parsed)
+   const {id:_id,...stored}=saved.stock[0]
+   expect(stored).toEqual({name:'Example',set:'ABC',collectorNumber:'1',foil:false,scryfallId:null,quantity:1,proxy:false,deckId:null,listId:null})
+   expect(saved.imports[0]).not.toContain('Purchase price')
  })
  it('imports into an existing owned or wanted list without conflating ownership',()=>{
    let library=createList(emptyLibrary(),'Binder','owned');library=createList(library,'Wishes','unowned')
