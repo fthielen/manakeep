@@ -166,3 +166,17 @@ it('imports into an existing deck plan without duplicating the deck or changing 
   expect(applyTransfer(result,other).decks[1].cards).toHaveLength(2)
   expect(prepareImport(text,'txt',{kind:'deck',id:'missing',name:'Missing'},library).errors.join(' ')).toContain('no longer exists')
 })
+it('imports an Archidekt main deck only and shares repeat protection with equivalent ManaBox TXT',()=>{
+ const arch='1x Example Captain (ABC) 1 [Commander{top}]\n2x Example Spell (ABC) 2 *F* [Removal]\n1x Maybe (ABC) 3 [Maybeboard{noDeck}{noPrice},Land]'
+ const target={kind:'deck' as const,name:'Example deck'}
+ const draft=prepareImport(arch,'auto',target,emptyLibrary())
+ expect(draft.errors).toEqual([])
+ expect(draft.excluded).toHaveLength(1)
+ const lib=applyTransfer(emptyLibrary(),draft)
+ expect(countCards(lib.decks[0].cards)).toBe(3)
+ expect(lib.stock).toHaveLength(0)
+ expect(lib.decks[0].cards).toEqual(expect.arrayContaining([expect.objectContaining({commander:true,quantity:1}),expect.objectContaining({foil:true,quantity:2})]))
+ const same=prepareImport('// COMMANDER\n1 Example Captain (ABC) 1\n\n2 Example Spell (ABC) 2 *F*','txt',target,lib)
+ expect(()=>applyTransfer(lib,same)).toThrow('already been imported')
+ expect(prepareImport(arch,'txt',{kind:'locations'},emptyLibrary()).errors.join()).toContain('Commander section')
+})

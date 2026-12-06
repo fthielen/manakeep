@@ -423,6 +423,18 @@ Write logic tests alongside each stage. Prices belong in a device cache, never t
 - `.github/workflows/deploy.yml`: tests, type checking/build and Pages deployment.
 - `src/App.test.tsx`: navigation and scaffold checks.
 
+## Archidekt Commander TXT imports
+
+In Decks, choose **Create or import deck**, name the deck, then upload or paste the Archidekt TXT export and select **Review import**. The TXT/auto importer accepts `1x` quantities, lowercase set codes, exact collector numbers, `*F*` foil markers and `[Commander{top}]`. Double-faced names remain intact.
+
+Maybeboard/Sideboard entries and entries carrying `{noDeck}` are excluded from the plan, valuation and owned-card registration. Review their names and quantities in the expandable exclusion list before saving. Custom categories (including Draw, Removal and Tokens) and `{top}` display hints are not stored; retain the original export if you need them. Unknown flags, malformed categories and main-deck `{noPrice}` flags block saving rather than silently losing their meaning.
+
+Saving creates a deck plan only. Use **Manage → Register deck as owned…** separately if you physically own additional copies; its review counts only the imported main deck. No backup schema changes are required.
+
+Manual checklist:
+- **iPhone:** Decks → Create or import deck → select an Archidekt TXT file in Files; review the commander, foil entries and excluded Maybeboard list, then save. Confirm controls fit the screen and ownership stays unchanged until explicitly registered.
+- **Laptop:** Upload or paste the same format, inspect exclusions and save. Check the planned quantity, Commander section and foil status; export a JSON backup and verify a repeat import is blocked.
+
 ## Attribution
 
 ManaKeep is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.

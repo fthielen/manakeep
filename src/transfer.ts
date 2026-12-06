@@ -1,9 +1,9 @@
-import { countCards, importSignature, parseText, printingKey, validateLibrary, type DeckLine, type Library, type Printing, type Stock } from './data'
+import { countCards, importSignature, parseText, printingKey, validateLibrary, type ExcludedTextCard, type DeckLine, type Library, type Printing, type Stock } from './data'
 
 export const MAX_TRANSFER_BYTES = 2000000
 export type TransferKind = 'general' | 'owned' | 'unowned' | 'deck' | 'decklist'
 export interface TransferRow extends Printing { quantity: number; proxy: boolean; commander: boolean; kind: TransferKind; group: string; groupKey: string; targetId?: string }
-export interface ImportDraft { format: 'txt' | 'csv'; rows: TransferRow[]; errors: string[]; warnings: string[] }
+export interface ImportDraft { format: 'txt' | 'csv'; rows: TransferRow[]; errors: string[]; warnings: string[]; excluded?:ExcludedTextCard[] }
 export type ImportTarget = { kind: 'locations' } | { kind: 'deck'; name: string; id?: string } | { kind: 'list'; id: string }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const headerKey = (s: string) => s.trim().toLowerCase().replace(/[\s_/-]+/g, '')
@@ -105,7 +105,7 @@ export function prepareImport(text: string, format: 'auto' | 'txt' | 'csv', targ
   const actual = format === 'auto' ? detectTransferFormat(text) : format
   const parsed: ImportDraft = actual === 'csv' ? parseCsv(text) : (() => {
     const p = parseText(text)
-    return { format:'txt' as const, errors:p.errors, warnings:['TXT does not contain proxy flags, Scryfall IDs or binder locations. Copies default to real cards.'], rows:p.cards.map(c => ({ ...c, proxy:false, kind:'general' as const, group:'', groupKey:'' })) }
+    return { format:'txt' as const, errors:p.errors, warnings:['TXT does not contain proxy flags, Scryfall IDs or binder locations. Copies default to real cards.',...p.warnings], excluded:p.excluded, rows:p.cards.map(c => ({ ...c, proxy:false, kind:'general' as const, group:'', groupKey:'' })) }
   })()
   if (target.kind === 'deck') {
     const deck = target.id ? library.decks.find(d => d.id === target.id) : undefined

@@ -27,11 +27,12 @@ export function collectionValue(cards: Stock[], price: (card: Printing) => numbe
     return sum + (value !== undefined && Number.isFinite(value) && value >= 0 ? value * card.quantity : 0)
   }, 0)
 }
+export interface ExcludedTextCard { line:number; card:DeckLine; reason:string }
 export function parseText(text: string) {
-  const cards: DeckLine[] = []
-  const errors: string[] = []
+  const cards: DeckLine[] = [], excluded:ExcludedTextCard[]=[]
+  const errors: string[] = [], warnings:string[]=[]
   const entries = new Map<string, DeckLine>()
-  let commander = false
+  let commander = false, tagged = false
   text.replace(/^\uFEFF/, '').split(/\r?\n/).forEach((raw, index) => {
     const line = raw.trim()
     if (!line) { commander = false; return }
@@ -41,20 +42,40 @@ export function parseText(text: string) {
       commander = heading === 'COMMANDER'
       return
     }
-    const match = /^(\d+)\s+(.+)\s+\(([A-Za-z0-9]+)\)\s+(\S+?)(?:\s+(\*F\*))?$/.exec(line)
+    const match = /^(\d+)[xX]?\s+(.+)\s+\(([A-Za-z0-9]+)\)\s+([^\s\[\]]+?)(?:\s+(\*F\*))?(?:\s+\[([^\[\]]+)\])?$/.exec(line)
     if (!match || !Number.isSafeInteger(Number(match[1])) || Number(match[1]) < 1 || Number(match[1]) > 100000) {
-      errors.push(`Line ${index + 1}: expected “quantity Name (SET) collector-number”, optionally followed by *F*.`)
+      errors.push(`Line ${index + 1}: expected “quantity Name (SET) collector-number”, optionally 1x, *F* and Archidekt [categories].`)
       return
     }
-    const card: DeckLine = { quantity: Number(match[1]), name: match[2].trim(), set: match[3].toUpperCase(), collectorNumber: match[4], foil: Boolean(match[5]), scryfallId: null, commander }
+    let role=commander, outside=false, noPrice=false
+    const boards:string[]=[]
+    if(match[6]!==undefined){
+      tagged=true
+      for(const category of match[6].split(',')){
+        const parsed=/^([^{}]+?)((?:\s*\{[A-Za-z]+\})*)$/.exec(category.trim())
+        if(!parsed){errors.push(`Line ${index+1}: malformed Archidekt category or control flag.`);return}
+        const name=parsed[1].trim().toLowerCase()
+        const flags=[...parsed[2].matchAll(/\{([A-Za-z]+)\}/g)].map(m=>m[1].toLowerCase())
+        const unknown=flags.find(f=>!['top','nodeck','noprice'].includes(f))
+        if(unknown){errors.push(`Line ${index+1}: unsupported Archidekt flag “${unknown}”.`);return}
+        if(name==='commander')role=true
+        if(flags.includes('nodeck')||['maybeboard','sideboard'].includes(name)){outside=true;boards.push(parsed[1].trim())}
+        if(flags.includes('noprice'))noPrice=true
+      }
+    }
+    const card: DeckLine = { quantity: Number(match[1]), name: match[2].trim(), set: match[3].toUpperCase(), collectorNumber: match[4], foil: Boolean(match[5]), scryfallId: null, commander:role }
+    if(outside){excluded.push({line:index+1,card,reason:`Outside main deck: ${boards.join(', ')}`});return}
+    if(noPrice){errors.push(`Line ${index+1}: a main-deck {noPrice} flag cannot be preserved. Remove it or exclude the card with {noDeck}.`);return}
     const key = JSON.stringify([printingKey(card), card.commander])
     const existing = entries.get(key)
     if (existing) existing.quantity += card.quantity
     else { cards.push(card); entries.set(key, card) }
   })
-  if (!cards.length && !errors.length) errors.push('No cards found.')
-  if (cards.some(c => c.quantity > 100000) || countCards(cards) > 1000000) errors.push('Import exceeds the supported card quantity.')
-  return { cards, errors }
+  if(tagged)warnings.push('Archidekt categories detected. Commander designation is retained; custom categories and {top} display hints are not stored.')
+  if(excluded.length)warnings.push(`${countCards(excluded.map(e=>e.card))} copies across ${excluded.length} lines excluded from the main deck (Maybeboard, other outside-deck categories or {noDeck}). These copies are not imported, counted, priced or registered as owned.`)
+  if (!cards.length && !errors.length) errors.push(excluded.length?'No main-deck cards found. All entries were excluded.':'No cards found.')
+  if ([...cards,...excluded.map(e=>e.card)].some(c => c.quantity > 100000) || countCards(cards)+countCards(excluded.map(e=>e.card)) > 1000000) errors.push('Import exceeds the supported card quantity.')
+  return { cards, errors, warnings, excluded }
 }
 export function importSignature(cards: DeckLine[], destination: 'collection' | 'deck', name: string) {
   return JSON.stringify([destination, destination === 'deck' ? name.trim() : '', cards.map(c => [printingKey(c), c.quantity, c.commander]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))])
